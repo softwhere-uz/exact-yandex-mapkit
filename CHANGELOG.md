@@ -23,6 +23,15 @@ All notable changes to this package are recorded here. The format follows
 - `apple/typecheck.sh`, a quick build of the Swift package and typecheck of the adapter on a Mac.
 - `example/`: an iOS host, `Package.resolved`, and an EAS custom build that makes an iOS Simulator app
   (`eas build --platform ios --profile simulator`).
+- `example/.ci/smoke-ios-simulator.sh`: the EAS build also launches the app on the worker's own simulator and uploads
+  two screenshots, the app's log and any crash report as a build artifact.
+
+### Fixed
+
+- iOS: the app stopped at launch with "Map should have size > 0". The first camera fit ran once the view had a size,
+  but before MapKit's own window had one. The fit now waits for the map window's size (`YMKMapSizeChangedListener`).
+- iOS: the Swift package now ships MapKit's resource bundle and the `YandexMapsMobileSwiftResources` class MapKit
+  looks for, as Yandex's own Swift package does. The CocoaPods pod copies that bundle into the app instead.
 
 ### Changed
 

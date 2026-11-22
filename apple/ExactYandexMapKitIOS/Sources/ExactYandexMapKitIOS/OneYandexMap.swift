@@ -21,7 +21,7 @@ final class MapHost: UIView {
     }
 }
 
-final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
+final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, YMKMapSizeChangedListener {
     private static let moveSeconds: Float = 0.35
     private static let fitSeconds: Float = 0.5
     private static let defaultZoom: Float = 12
@@ -44,6 +44,10 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
 
     private var map: YMKMap { mapView.mapWindow.map }
 
+    /// Whether MapKit's own window has a size yet. It follows the view's size a little later, on MapKit's render
+    /// thread, and MapKit stops the app ("Map should have size > 0") when a camera is fitted before it has one.
+    private var hasSize: Bool { mapView.mapWindow.width() > 0 && mapView.mapWindow.height() > 0 }
+
     init(id: String, emit: @escaping (String, [String: Any]) -> Void, log: @escaping (String) -> Void) {
         self.id = id
         self.emit = emit
@@ -59,6 +63,7 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
                               onCluster: { [weak self] in self?.clusterTapped($0) })
         map.addCameraListener(with: self)
         map.addInputListener(with: self)
+        mapView.mapWindow.addSizeChangedListener(with: self)
         host.laidOut = { [weak self] in
             guard let self, self.pendingFit, self.host.bounds.width > 0, self.host.bounds.height > 0 else { return }
             self.fit()
@@ -98,6 +103,7 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
     func destroy() {
         map.removeCameraListener(with: self)
         map.removeInputListener(with: self)
+        mapView.mapWindow.removeSizeChangedListener(with: self)
         markers.clear()
         userLayer?.setVisibleWithOn(false)
     }
@@ -158,7 +164,7 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
 
     /// Fits the camera to the route, else the markers; waits for a size when the view has none yet.
     private func fit() {
-        guard let p = props, host.bounds.width > 0, host.bounds.height > 0 else { return }
+        guard let p = props, host.bounds.width > 0, host.bounds.height > 0, hasSize else { return }
         pendingFit = false
         let points = routePoints.isEmpty ? markers.points() : routePoints
         guard !points.isEmpty else { return }
@@ -198,7 +204,7 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
     }
 
     private func clusterTapped(_ points: [YMKPoint]) {
-        guard !points.isEmpty else { return }
+        guard !points.isEmpty, hasSize else { return }
         let current = map.cameraPosition
         let geometry = YMKGeometry(boundingBox: Self.box(points))
         let fitted = mapView.mapWindow.width() > 2 && mapView.mapWindow.height() > 2
@@ -210,7 +216,16 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener {
                  animation: YMKAnimation(type: .smooth, duration: Self.fitSeconds), cameraCallback: nil)
     }
 
-    // MARK: YMKMapCameraListener, YMKMapInputListener
+    // MARK: YMKMapSizeChangedListener, YMKMapCameraListener, YMKMapInputListener
+
+    /// MapKit's window has its size: a fit asked before then runs now.
+    func onMapWindowSizeChanged(with mapWindow: YMKMapWindow, newWidth: Int, newHeight: Int) {
+        guard newWidth > 0, newHeight > 0 else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pendingFit else { return }
+            self.fit()
+        }
+    }
 
     func onCameraPositionChanged(with map: YMKMap, cameraPosition: YMKCameraPosition,
                                  cameraUpdateReason: YMKCameraUpdateReason, finished: Bool) {

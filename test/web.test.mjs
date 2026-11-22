@@ -46,16 +46,16 @@ check('the implementation answers no names', JSON.stringify(implementation()) ==
 const view = new View({ implementation: implementation(), element, props: { markers, polyline: 'abc' }, events: {}, view: '1' });
 const box = element.children[0], detail = box.children[1];
 check('the box is placed in the element', box?.classList.contains('exact-yandex-map'), element.children.length);
-check('it counts markers with an id and names the route', detail.textContent === '2 markers and a route. The map draws on Android.', detail.textContent);
+check('it counts markers with an id and names the route', detail.textContent === '2 markers and a route. The map draws on Android and iOS.', detail.textContent);
 check('it is one image for a screen reader', box.getAttribute('role') === 'img' && box.getAttribute('aria-label') === 'Yandex map with 2 markers and a route', box.getAttribute('aria-label'));
 
 view.setProps({ markers: 'not json', night: 'true', 'aria-label': 'Stations' });
-check('malformed markers count as none', detail.textContent === '0 markers. The map draws on Android.', detail.textContent);
+check('malformed markers count as none', detail.textContent === '0 markers. The map draws on Android and iOS.', detail.textContent);
 check('night darkens the box', box.classList.contains('night'), 'no night class');
 check("the app's aria-label wins", box.getAttribute('aria-label') === 'Stations', box.getAttribute('aria-label'));
 
 view.setProps({ markers: JSON.stringify([{ id: 'x' }]), night: false });
-check('one marker is singular, and night clears', detail.textContent === '1 marker. The map draws on Android.' && !box.classList.contains('night'), detail.textContent);
+check('one marker is singular, and night clears', detail.textContent === '1 marker. The map draws on Android and iOS.' && !box.classList.contains('night'), detail.textContent);
 
 view.destroy();
 check('destroy removes the box', element.children.length === 0, element.children.length);

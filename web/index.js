@@ -1,7 +1,7 @@
 // exact-yandex-mapkit on the web: no Yandex map yet. `yandex-map` draws a static
 // box in the map's place that says the map is native-only and how many markers
 // (and whether a route) the app gave it, so a web build lays out and verifies the
-// same screen as Android. It raises no events.
+// same screen as Android and iOS. It raises no events.
 //
 // Props are strings (`markers` is a JSON array); a malformed value counts as none.
 
@@ -41,7 +41,7 @@ class YandexMapBox {
     const route = typeof props.polyline === 'string' && props.polyline.trim() !== '';
     const parts = [`${n} ${n === 1 ? 'marker' : 'markers'}`];
     if (route) parts.push('a route');
-    this.detail.textContent = `${parts.join(' and ')}. The map draws on Android.`;
+    this.detail.textContent = `${parts.join(' and ')}. The map draws on Android and iOS.`;
     this.box.classList.toggle('night', truthy(props.night));
     this.box.setAttribute('aria-label', props['aria-label'] || `Yandex map with ${parts.join(' and ')}`);
   }

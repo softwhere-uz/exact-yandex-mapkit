@@ -4,7 +4,7 @@
 // the app into its own node_modules and Exact's install check would never match it.
 //
 // usage (from example/): bun tools/pack-package.mjs   — after every edit to the package's sources
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -16,6 +16,9 @@ const run = (cmd, args, cwd) => {
 const { name, version } = JSON.parse(readFileSync(resolve(pkg, 'package.json'), 'utf8'));
 mkdirSync(vendor, { recursive: true });
 run('bun', ['pm', 'pack', '--destination', vendor, '--quiet'], pkg);
-// A tarball's install is a snapshot: --force takes the new one even though its name did not change.
-run('bun', ['install', '--force'], app);
+// A tarball's install is a snapshot keyed by its name and version, and bun.lock pins its hash: drop the installed
+// copy and the lock (this is the example's one dependency) and install without the cache, so the new tarball is taken.
+rmSync(resolve(app, 'node_modules', name), { recursive: true, force: true });
+rmSync(resolve(app, 'bun.lock'), { force: true });
+run('bun', ['install', '--no-cache'], app);
 console.log(`installed ${name}@${version} from vendor/${name}-${version}.tgz`);

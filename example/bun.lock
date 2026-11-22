@@ -10,6 +10,6 @@
     },
   },
   "packages": {
-    "exact-yandex-mapkit": ["exact-yandex-mapkit@vendor/exact-yandex-mapkit-0.1.0.tgz", {}, "sha512-rBhUZRYp7eigeG8iKBCCtsSHzVtRxbFiqN0hUxcLMIyg1VlsMT/bJrogUnDnnC/q/vp2LhU4aKOUm8oszp72kg=="],
+    "exact-yandex-mapkit": ["exact-yandex-mapkit@vendor/exact-yandex-mapkit-0.1.0.tgz", {}, "sha512-K8yyZp0qqDytwakKLw9d4uRrlmxCBbhkif6xkUCNIEB8jTGGrc355NXjiAQEY99Tke+tbd9HUmi4lq2Ktti/8w=="],
   }
 }

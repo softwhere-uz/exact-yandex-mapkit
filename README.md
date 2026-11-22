@@ -29,7 +29,7 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 ## Status
 
-`0.1.0` is the first release. Android works and is built and installed by the example app. iOS is not implemented yet. The web shows a static box in the map's place. See [Platform support](#platform-support).
+`0.1.0` is the first release. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is not implemented yet. The web shows a static box in the map's place. See [Platform support](#platform-support).
 
 ## Compatibility
 

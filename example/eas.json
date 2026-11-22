@@ -1,0 +1,22 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "simulator": {
+      "environment": "development",
+      "withoutCredentials": true,
+      "bun": "1.4.2",
+      "env": {
+        "EXACT_REF": "82be4bdc89e915e4feca1c550672fdf2b173f167",
+        "EXACT_VERSION": "0.2.0"
+      },
+      "ios": {
+        "simulator": true,
+        "config": "ios-simulator.yml",
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
+    }
+  }
+}

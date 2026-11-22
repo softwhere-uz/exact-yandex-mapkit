@@ -1,11 +1,13 @@
 {
   "host": {
     "web": {},
-    "android": {}
+    "android": {},
+    "ios": {}
   },
   "deploy": {
     "store": {
-      "web": "0"
+      "web": "0",
+      "ios": "0"
     }
   },
   "$schema": ".exact/checkout/scripts/app.schema.json",

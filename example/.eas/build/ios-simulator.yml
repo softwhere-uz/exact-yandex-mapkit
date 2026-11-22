@@ -1,0 +1,44 @@
+# EAS custom build: the example as an iOS Simulator app (docs/recipes/eas-ios.md, adapted from the device archive to
+# a simulator build, which needs no signing). The artifact is the .app in a .tar.gz, which `eas build:run` installs.
+build:
+  name: YandexMapDemo iOS Simulator
+  steps:
+    - eas/checkout
+    - run:
+        name: Typecheck the iOS sources
+        command: |
+          set -eu
+          seam=/tmp/exact-seam
+          mkdir -p "$seam/host/apple/modules"
+          curl -sSfL -o "$seam/host/apple/modules/ExactPackage.swift" \
+            "https://raw.githubusercontent.com/expo/exact/$EXACT_REF/host/apple/modules/ExactPackage.swift"
+          TYPECHECK_DIR=/tmp/yandex-typecheck sh ../apple/typecheck.sh "$seam"
+    - run:
+        name: Prepare Exact
+        command: sh .ci/prepare-native.sh ios-simulator
+    - run:
+        name: Install the package
+        command: |
+          set -eu
+          bun tools/pack-package.mjs
+          bun exact.mjs feedback never
+    - run:
+        name: Serve the ExactYandexMapKitIOS Swift package locally
+        command: sh ../apple/local-spm-mirror.sh
+    - run:
+        name: Build for the simulator
+        command: |
+          set -eu
+          bun "$EXACT/scripts/exact.mjs" setup --check --platform ios
+          bun exact.mjs lock
+          cat Package.resolved
+          bun exact.mjs ios --release --no-install --json > artifact.json
+          cat artifact.json
+          app=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("artifact.json", "utf8")).path)')
+          # An absolute path: eas/upload_artifact does not read paths from this step's directory.
+          tar -czf /tmp/YandexMapDemo-simulator.tar.gz -C "$(dirname "$app")" "$(basename "$app")"
+    - eas/upload_artifact:
+        name: Upload the simulator app
+        inputs:
+          type: application-archive
+          path: /tmp/YandexMapDemo-simulator.tar.gz

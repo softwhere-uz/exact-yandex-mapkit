@@ -28,6 +28,7 @@
     "apple/typecheck.sh",
     "apple/ExactYandexMapKitIOS/Package.swift",
     "apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/*.swift",
+    "apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/Resources/Contents.bundle/Info.plist",
     "web/exact.json",
     "web/index.js",
     "README.md",

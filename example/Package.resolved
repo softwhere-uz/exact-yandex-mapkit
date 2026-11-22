@@ -5,7 +5,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git",
       "state" : {
-        "revision" : "9ab52bee82e24d240f7292fd5cb3b809c88df921",
+        "revision" : "36b725aa3149521511d6827f172dddd10b230c1d",
         "version" : "0.2.0"
       }
     }

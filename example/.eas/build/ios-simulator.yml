@@ -37,8 +37,17 @@ build:
           app=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("artifact.json", "utf8")).path)')
           # An absolute path: eas/upload_artifact does not read paths from this step's directory.
           tar -czf /tmp/YandexMapDemo-simulator.tar.gz -C "$(dirname "$app")" "$(basename "$app")"
+          echo "$app" > /tmp/app-path.txt
     - eas/upload_artifact:
         name: Upload the simulator app
         inputs:
           type: application-archive
           path: /tmp/YandexMapDemo-simulator.tar.gz
+    - run:
+        name: Launch it on this worker's simulator
+        command: sh .ci/smoke-ios-simulator.sh "$(cat /tmp/app-path.txt)" uz.softwhere.yandexmapdemo /tmp/YandexMapDemo-smoke.tar.gz
+    - eas/upload_artifact:
+        name: Upload the launch screenshots and logs
+        inputs:
+          type: build-artifact
+          path: /tmp/YandexMapDemo-smoke.tar.gz

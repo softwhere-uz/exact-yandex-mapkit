@@ -30,6 +30,8 @@ let package = Package(
             name: "ExactYandexMapKitIOS",
             dependencies: ["YandexMapsMobileLite"],
             path: "Sources/ExactYandexMapKitIOS",
+            // MapKit's resource bundle, which the pod copies into the app; MapKitResources.swift hands it to MapKit.
+            resources: [.copy("Resources/Contents.bundle")],
             // What the podspec lists under `frameworks` and `libraries`, which a binary target cannot carry.
             linkerSettings: [
                 .linkedLibrary("c++"),

@@ -1,0 +1,26 @@
+{
+  "kind": "implementation",
+  "implements": "exact-yandex-mapkit@^0.2",
+  "platform": "apple",
+  "targets": ["ios"],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": ["yandex-map"],
+  "hatches": [],
+  "sources": {
+    "swift": ["YandexMapModule.swift"]
+  },
+  "artifacts": [],
+  "class": "YandexMapModule",
+  "frameworks": {
+    "CoreLocation": { "ios": "15.0" }
+  },
+  "swiftPackages": [
+    {
+      "url": "https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git",
+      "exactVersion": "0.2.0",
+      "products": ["ExactYandexMapKitIOS"]
+    }
+  ]
+}

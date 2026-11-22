@@ -4,6 +4,39 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-11-22
+
+### Added
+
+- iOS: `yandex-map` in Swift, backed by YandexMapsMobile 4.45.0-lite. It mirrors the Android implementation: the
+  same props and defaults, the same `markerPress`, `cameraChange` and `mapPress` payloads, markers drawn in code with
+  the same colours, clustering with `YMKClusterizedPlacemarkCollection` (a tap on a cluster zooms in), the route
+  polyline, the camera fit, night mode and the user location layer.
+- `apple/ExactYandexMapKitIOS`, a Swift package holding that map code and Yandex's own xcframework archive (the one
+  the CocoaPods pod downloads) as a checksummed `binaryTarget`, with the podspec's frameworks and libraries (plus
+  Metal and IOSurface) as link settings. The map code lives there because Yandex's framework hides its symbols and
+  Exact links Swift packages into one dynamic library. `apple/exact.json` names it in `swiftPackages`;
+  `apple/YandexMapModule.swift` adapts its public `YandexMap` to Exact.
+- `apple/PrivacyInfo.xcprivacy`: required-reason declarations for the APIs Yandex's binary imports.
+- `apple/local-spm-mirror.sh`, which serves that Swift package from a local git repository under its intended public
+  URL until it is published, with a reproducible revision.
+- `apple/typecheck.sh`, a quick build of the Swift package and typecheck of the adapter on a Mac.
+- `example/`: an iOS host, `Package.resolved`, and an EAS custom build that makes an iOS Simulator app
+  (`eas build --platform ios --profile simulator`).
+
+### Changed
+
+- `example/tools/pack-package.mjs` points the example's dependency at the tarball of the current version.
+- `example/` pins `eas-cli` and `expo-modules-autolinking` as development dependencies, for EAS Build.
+
+### Not yet
+
+- The Swift package's repository (`github.com/softwhere-uz/exact-yandex-mapkit-ios`) is not published, so an app needs
+  `local-spm-mirror.sh` before `bun exact.mjs lock`.
+- The iOS map has been compiled, not yet run on a simulator or a phone.
+- `config.ios.apiKey`: on iOS the key comes only from the `apiKey` prop, and a release build without one is not
+  refused.
+
 ## [0.1.0] - 2026-11-22
 
 ### Added

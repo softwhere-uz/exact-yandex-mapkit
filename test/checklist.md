@@ -32,3 +32,20 @@ bun exact.mjs agent android tree "screenshot .exact/map.png"
    came to rest.
 6. **Lifecycle.** Leave the app and come back, then rotate the phone. The map
    keeps drawing (MapKit's onStop and onStart).
+
+## iOS (the simulator)
+
+Build the simulator app on EAS (README, "iOS simulator builds on EAS") or on a Mac
+(`sh apple/local-spm-mirror.sh`, then `bun exact.mjs ios --release --no-install` in `example/`), and install it:
+
+```sh
+cd example
+bunx eas build:run --platform ios --latest      # or: xcrun simctl install booted <path>/YandexMapDemo.app
+```
+
+Steps 1 to 5 above apply as written. iOS differences to check:
+
+- Without a key, the log (Console.app, process YandexMapDemo) has `yandex-map: no apiKey`.
+- `fitPadding` is in points, so the fitted route should sit 48 points inside the map's edges.
+- With a location permission granted and `showUser` set, the user's dot appears; it also appears after the
+  permission is granted in Settings and the app comes back to the foreground.

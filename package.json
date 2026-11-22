@@ -1,7 +1,7 @@
 {
   "name": "exact-yandex-mapkit",
-  "version": "0.1.0",
-  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, drawn marker icons, a route polyline, the user's location and camera fitting. Android first; a static box on the web.",
+  "version": "0.2.0",
+  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, drawn marker icons, a route polyline, the user's location and camera fitting. Android and iOS; a static box on the web.",
   "license": "MIT",
   "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
   "repository": {
@@ -10,16 +10,24 @@
   },
   "homepage": "https://github.com/softwhere-uz/exact-yandex-mapkit#readme",
   "bugs": "https://github.com/softwhere-uz/exact-yandex-mapkit/issues",
-  "keywords": ["exact", "expo-exact", "yandex", "mapkit", "yandex-mapkit", "maps", "map", "clustering", "android", "яндекс", "карты"],
+  "keywords": ["exact", "expo-exact", "yandex", "mapkit", "yandex-mapkit", "maps", "map", "clustering", "android", "ios", "яндекс", "карты"],
   "exports": {
     ".": "./exact.json",
     "./android": "./android/exact.json",
+    "./apple": "./apple/exact.json",
     "./web": "./web/exact.json"
   },
   "files": [
     "exact.json",
     "android/exact.json",
     "android/*.kt",
+    "apple/exact.json",
+    "apple/PrivacyInfo.xcprivacy",
+    "apple/*.swift",
+    "apple/local-spm-mirror.sh",
+    "apple/typecheck.sh",
+    "apple/ExactYandexMapKitIOS/Package.swift",
+    "apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/*.swift",
     "web/exact.json",
     "web/index.js",
     "README.md",

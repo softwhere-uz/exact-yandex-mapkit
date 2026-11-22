@@ -2,15 +2,15 @@
 
 Yandex Maps (MapKit) for [Expo Exact](https://github.com/expo/exact). It provides a `yandex-map` package view that you place in `app.contract`. The view supports clustering, marker icons drawn in code, a route polyline, the user's location and a camera fit.
 
-This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-uz/expo-yandex-mapkit). It reuses that library's Android MapKit code, adapted from the Expo Modules API to Exact's package API.
+This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-uz/expo-yandex-mapkit). It reuses that library's Android MapKit code, adapted from the Expo Modules API to Exact's package API. The iOS implementation is Swift written against YandexMapsMobile to match the Android one prop for prop and event for event.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![platforms: android](https://img.shields.io/badge/platforms-android-3ddc84.svg)](#platform-support)
+[![platforms: android | ios](https://img.shields.io/badge/platforms-android%20%7C%20ios-3ddc84.svg)](#platform-support)
 
 ## Features
 
 **Map and camera**
-- A native Yandex MapKit `MapView` (MapKit 4.45.0, `lite` flavor) as an Exact package view.
+- A native Yandex MapKit map (MapKit 4.45.0, `lite` flavor) as an Exact package view: `MapView` on Android, `YMKMapView` on iOS.
 - A declarative camera (`lat`, `lng`, `zoomLevel`). Each prop moves the map only when its own value changes, so a person's pan is not undone by an unrelated update.
 - A camera fit to the route, or to the markers when there is no route, each time `fitKey` changes. `fitPadding` sets the inset.
 - Night mode (`night`).
@@ -29,13 +29,14 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 ## Status
 
-`0.1.0` is the first release. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is not implemented yet. The web shows a static box in the map's place. See [Platform support](#platform-support).
+`0.2.0` adds iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `0a802a32-cec2-48d9-a1e8-b938e8fdbe0b`, November 2026). That app has not yet been run on a simulator or a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
 
 ## Compatibility
 
-| exact-yandex-mapkit | Yandex MapKit (Android) | Exact |
-| --- | --- | --- |
-| 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `main` at `82be4bdc` (November 2026), the commit 0.1.0 was built and checked against. It needs package views and `maven` in an implementation's `exact.json` |
+| exact-yandex-mapkit | Yandex MapKit (Android) | Yandex MapKit (iOS) | Exact |
+| --- | --- | --- | --- |
+| 0.2.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, as a Swift package | `main` at `82be4bdc` (November 2026). It needs package views, `maven` and `swiftPackages` in an implementation's `exact.json` |
+| 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | none | `main` at `82be4bdc` |
 
 Exact has no releases or tags. A later `main` will likely work, but only `82be4bdc` was tested. After you update Exact, run `bun exact.mjs update` and `bun exact.mjs android --write-locks` in your app.
 
@@ -43,7 +44,7 @@ Exact has no releases or tags. A later `main` will likely work, but only `82be4b
 
 ### 1. Get an API key
 
-Get a **MapKit Mobile SDK** key in the [Yandex Developer Dashboard](https://developer.tech.yandex.ru/). Activating it takes about 15 minutes. Restrict the key to your Android package name and signing certificate on Yandex's side: any MapKit key in an APK can be read by whoever holds the APK.
+Get a **MapKit Mobile SDK** key in the [Yandex Developer Dashboard](https://developer.tech.yandex.ru/). Activating it takes about 15 minutes. Restrict the key on Yandex's side to your Android package name and signing certificate and to your iOS bundle id: any MapKit key in an app can be read by whoever holds the app.
 
 ### 2. Add the package
 
@@ -89,7 +90,7 @@ const sources: Sources = {
 };
 ```
 
-MapKit takes the key once per process, before the first map is made. A different `apiKey` later in the same process takes effect after a restart.
+MapKit takes the key once per process, before the first map is made. A different `apiKey` later in the same process takes effect after a restart. iOS works the same way: the view passes `apiKey` to `YMKMapKit.setApiKey` before its first map. The interface declares the key's configuration for Android only, so on iOS nothing refuses a release build without a key; the app's own check is the `apiKey` it passes.
 
 ### 4. Build
 
@@ -101,6 +102,44 @@ bun exact.mjs android                 # builds the APK and installs it on ANDROI
 The package declares its Maven library in `android/exact.json` (`"maven": ["com.yandex.android:maps.mobile:4.45.0-lite"]`). Exact resolves it in the app's single locked and verified Gradle graph. `--write-locks` writes `gradle.lockfile` and `gradle-verification.xml`. Review both and commit them with your app.
 
 For an x86_64 emulator, add `--abis x86_64`, or `--abis arm64-v8a,x86_64` for both. MapKit ships both ABIs.
+
+### 5. iOS
+
+Exact links native iOS libraries from Swift packages only; it does not run CocoaPods. Yandex ships YandexMapsMobile as a CocoaPods pod, so the iOS map is a Swift package of its own: [`apple/ExactYandexMapKitIOS`](./apple/ExactYandexMapKitIOS/Package.swift). `apple/YandexMapModule.swift`, the Exact package's own Swift, is a thin adapter over it.
+
+- **The binary is Yandex's own.** The Swift package has a `binaryTarget` whose URL is the archive the `YandexMapsMobile 4.45.0-lite` podspec downloads (`maps-ios-pods-public.s3.yandex.net/YandexMapsMobile-4.45.0-lite.framework.zip`), with its SHA-256 as the checksum. SwiftPM downloads it at build time and refuses it if the bytes differ. Nothing of Yandex's is stored in this repository. The archive's xcframework, `YandexMapsMobileLite.xcframework`, works as a binary target as it is, so it is not repackaged. The archive also carries a `YandexMapsMobile.bundle`, which holds only an `Info.plist`, and some symbol maps; neither is used.
+- **Why the map code is in the Swift package.** Yandex's static framework marks its symbols private external. Exact links all of an app's Swift packages into one dynamic library, and a dynamic library cannot export hidden symbols, so Swift outside that library (the Exact package's own) cannot call MapKit. The code that calls MapKit is therefore compiled into that library, and it offers a public `YandexMap` class that uses only UIKit and Foundation types.
+- **Link settings.** The source target links what the podspec lists (`libc++`, `libresolv` and the system frameworks), plus Metal and IOSurface, which MapKit's Metal renderer needs once the whole archive is linked.
+- **Privacy manifest.** Yandex's archive has none, and Exact refuses a library that uses required-reason APIs without one. [`apple/PrivacyInfo.xcprivacy`](./apple/PrivacyInfo.xcprivacy) declares system boot time (35F9.1), file timestamps (C617.1) and disk space (E174.1), the APIs Yandex's binary imports. These reasons are this package's reading of how MapKit uses them, not Yandex's statement; confirm them before an App Store submission.
+- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.2.0`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. **That repository is not published yet.** Until it is, [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) builds it locally from `apple/ExactYandexMapKitIOS` and tells git to fetch the URL from there (`url.<local>.insteadOf`). The script commits with a fixed author and date, so the revision depends only on the package's files: `9ab52bee82e24d240f7292fd5cb3b809c88df921` for 0.2.0. Publishing those files the same way keeps that revision. Any change to the Swift package changes the revision, so the version and every app's `Package.resolved` move with it.
+
+In your app, on a Mac:
+
+```sh
+sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh   # until the Swift package's repository is published
+bun exact.mjs lock                                              # writes Package.resolved; review and commit it
+bun exact.mjs ios --release --no-install --json                 # a simulator .app
+```
+
+Add `"ios": {}` under `host` in `app.json`. The map needs iOS 15 or later (Exact's floor is 17). For `showUser`, the app must hold the location permission and declare `NSLocationWhenInUseUsageDescription` (`host.ios.infoPlist`).
+
+#### iOS simulator builds on EAS, without a Mac
+
+The example has an EAS custom build that makes a simulator app: [`example/eas.json`](./example/eas.json) (profile `simulator`), [`example/.eas/build/ios-simulator.yml`](./example/.eas/build/ios-simulator.yml) and [`example/.ci/prepare-native.sh`](./example/.ci/prepare-native.sh), adapted from Exact's `docs/recipes/eas-ios.md`. The build:
+
+1. builds the Swift package for the simulator and typechecks the adapter against Exact's package seam ([`apple/typecheck.sh`](./apple/typecheck.sh)), so a Swift mistake fails in minutes rather than after Exact's Rust build;
+2. fetches Exact at `EXACT_REF`, its Rust toolchain with the `aarch64-apple-ios-sim` target, its Hermes bundles and crates;
+3. packs this package into the example, serves the Swift package with `local-spm-mirror.sh`, runs `bun exact.mjs lock`, then `bun exact.mjs ios --release --no-install --json`;
+4. uploads the `.app` as `YandexMapDemo-simulator.tar.gz`.
+
+```sh
+cd example
+bun install                    # EAS CLI reads expo-modules-autolinking from node_modules
+bunx eas build --platform ios --profile simulator --non-interactive
+bunx eas build:run --platform ios --latest   # on a Mac: installs and opens it in the simulator
+```
+
+`app.config.js` gives EAS its Expo configuration (name, slug, bundle id and project id); Exact's own manifest stays in `app.json`. To use your own EAS account, change `owner` and remove `extra.eas.projectId`, then run `eas init`.
 
 ## Usage
 
@@ -174,9 +213,9 @@ Every prop is optional and is a string, a number or a bool.
 | `polyline` | string | `""` | The route, as an encoded polyline at precision 5. |
 | `polylineColor` | string | `#2563EB` | The route's colour, as `#rrggbb`. |
 | `fitKey` | string | `""` | Each new non-empty value fits the camera to the route, or to the markers when there is no route. |
-| `fitPadding` | number | `48` | The fit's inset, in dp. |
+| `fitPadding` | number | `48` | The fit's inset, in dp on Android and points on iOS. |
 
-The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description.
+The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description on Android and its accessibility label on iOS.
 
 ### Marker colours
 
@@ -214,7 +253,7 @@ Tapping a cluster raises no event. The camera zooms in to the cluster's markers,
 | --- | --- |
 | Android | Implemented: Yandex MapKit 4.45.0-lite (arm64-v8a and x86_64). |
 | Web | A static box in the map's place, saying how many markers and whether there is a route. It raises no events. A real map (the Yandex JS API) is planned. |
-| iOS | Not implemented yet: there is no Swift implementation (YandexMapsMobile). The package declares no Apple implementation. |
+| iOS | Implemented in Swift: YandexMapsMobile 4.45.0-lite, from a Swift package that wraps Yandex's binary (see [iOS](#5-ios)). Compiled for the iOS Simulator on EAS; not yet run on a simulator or a phone. |
 | macOS, Linux, Windows | Not implemented. |
 
 ## lite vs full
@@ -225,12 +264,14 @@ The package pins the `lite` flavor, which has the map, placemarks, clustering, p
 
 - **The map shows Yandex's key notice and no tiles.** The app passed no `apiKey`. Set `YANDEX_MAPKIT_API_KEY` and rebuild. The device log (`adb logcat -s exact`) has `yandex-map: no apiKey…`.
 - **The build says Gradle locks or verification metadata do not match.** Run `bun exact.mjs android --write-locks`, then review and commit `gradle.lockfile` and `gradle-verification.xml`.
-- **`showUser` shows nothing.** The app must hold `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION`. The log says `showUser without a location permission`. The layer appears when `showUser` next changes or the activity restarts.
+- **`showUser` shows nothing.** The app must hold `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` on Android, or the when-in-use location permission on iOS. The log says `showUser without a location permission`. The layer appears when `showUser` next changes, or when the app comes back to the foreground.
+- **iOS: `Swift packages need a lock` or a lock mismatch.** Run `sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh` (until the Swift package's repository is published), then `bun exact.mjs lock`, and commit `Package.resolved`.
+- **iOS: SwiftPM cannot fetch `github.com/softwhere-uz/exact-yandex-mapkit-ios`.** The repository is not published yet; run `local-spm-mirror.sh` first. `sh apple/local-spm-mirror.sh --remove` takes its git rewrite away again.
 - **The camera ignores a new `lat`.** A camera prop moves the map only when its value changes. To return to the same place after a pan, use `fitKey`, or change the value.
 
 ## Contributing
 
-The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`.
+The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`. The iOS Swift code is in `apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/`, where each file mirrors the Kotlin file of the same name (`OneYandexMap`, `MarkerLayer`, `MarkerIcons`, `Props`, `Polyline`), and `apple/YandexMapModule.swift` adapts it to Exact. After any change to the Swift package, run `sh apple/local-spm-mirror.sh` and `bun exact.mjs lock` in the example, and commit the new `Package.resolved`.
 
 ```sh
 bun test/web.test.mjs                     # the web box, without a browser
@@ -239,6 +280,7 @@ bun tools/pack-package.mjs                # packs this package into example/vend
 bun exact.mjs contract build app.contract --json --errors-only
 bun exact.mjs verify
 ANDROID_SERIAL=emulator-5554 bun exact.mjs android --abis x86_64
+sh ../apple/typecheck.sh <exact-checkout>   # on a Mac: builds the Swift package, typechecks the adapter
 ```
 
 The example depends on a packed tarball (`file:vendor/…tgz`) rather than on `file:..`. A `file:` directory dependency is the whole directory, and this one contains the example itself. Run `bun tools/pack-package.mjs` again after each edit to the package.

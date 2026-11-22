@@ -29,7 +29,7 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 ## Status
 
-`0.2.0` adds iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `0a802a32-cec2-48d9-a1e8-b938e8fdbe0b`, November 2026). That app has not yet been run on a simulator or a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
+`0.2.0` adds iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `e8eb902d-a6d6-4122-971a-56cff2c3aaaa`, November 2026). That app ran on an iOS 26 simulator in an EAS Simulator session: it drew the map with markers, the route and its fit, selected a marker on a tap (larger, with its label), switched to night mode, and zoomed in when a cluster was tapped. That run had no MapKit key either, so Yandex drew its grid and logged "Invalid api key". It has not been run on a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
 
 ## Compatibility
 
@@ -130,7 +130,8 @@ The example has an EAS custom build that makes a simulator app: [`example/eas.js
 1. builds the Swift package for the simulator and typechecks the adapter against Exact's package seam ([`apple/typecheck.sh`](./apple/typecheck.sh)), so a Swift mistake fails in minutes rather than after Exact's Rust build;
 2. fetches Exact at `EXACT_REF`, its Rust toolchain with the `aarch64-apple-ios-sim` target, its Hermes bundles and crates;
 3. packs this package into the example, serves the Swift package with `local-spm-mirror.sh`, runs `bun exact.mjs lock`, then `bun exact.mjs ios --release --no-install --json`;
-4. uploads the `.app` as `YandexMapDemo-simulator.tar.gz`.
+4. uploads the `.app` as `YandexMapDemo-simulator.tar.gz`;
+5. launches the app on the worker's own simulator ([`example/.ci/smoke-ios-simulator.sh`](./example/.ci/smoke-ios-simulator.sh)) and uploads two screenshots, the app's log and any crash report as the build's artifact. The build does not fail on a crash; open that archive.
 
 ```sh
 cd example
@@ -253,7 +254,7 @@ Tapping a cluster raises no event. The camera zooms in to the cluster's markers,
 | --- | --- |
 | Android | Implemented: Yandex MapKit 4.45.0-lite (arm64-v8a and x86_64). |
 | Web | A static box in the map's place, saying how many markers and whether there is a route. It raises no events. A real map (the Yandex JS API) is planned. |
-| iOS | Implemented in Swift: YandexMapsMobile 4.45.0-lite, from a Swift package that wraps Yandex's binary (see [iOS](#5-ios)). Compiled for the iOS Simulator on EAS; not yet run on a simulator or a phone. |
+| iOS | Implemented in Swift: YandexMapsMobile 4.45.0-lite, from a Swift package that wraps Yandex's binary (see [iOS](#5-ios)). Built for the iOS Simulator on EAS and run on an iOS 26 simulator; not yet run on a phone. |
 | macOS, Linux, Windows | Not implemented. |
 
 ## lite vs full

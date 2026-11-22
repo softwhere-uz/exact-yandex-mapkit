@@ -1,0 +1,32 @@
+{
+  "name": "exact-yandex-mapkit",
+  "version": "0.1.0",
+  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, drawn marker icons, a route polyline, the user's location and camera fitting. Android first; a static box on the web.",
+  "license": "MIT",
+  "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/softwhere-uz/exact-yandex-mapkit.git"
+  },
+  "homepage": "https://github.com/softwhere-uz/exact-yandex-mapkit#readme",
+  "bugs": "https://github.com/softwhere-uz/exact-yandex-mapkit/issues",
+  "keywords": ["exact", "expo-exact", "yandex", "mapkit", "yandex-mapkit", "maps", "map", "clustering", "android", "яндекс", "карты"],
+  "exports": {
+    ".": "./exact.json",
+    "./android": "./android/exact.json",
+    "./web": "./web/exact.json"
+  },
+  "files": [
+    "exact.json",
+    "android/exact.json",
+    "android/*.kt",
+    "web/exact.json",
+    "web/index.js",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test/web.test.mjs"
+  }
+}

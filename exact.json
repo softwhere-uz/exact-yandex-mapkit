@@ -1,0 +1,53 @@
+{
+  "kind": "interface",
+  "name": "exact-yandex-mapkit",
+  "version": "0.1.0",
+  "substitute": "implementation",
+  "shapes": {
+    "YandexMarkerPress": {
+      "id": "string"
+    },
+    "YandexCamera": {
+      "lat": "number",
+      "lng": "number",
+      "zoom": "number"
+    },
+    "YandexPoint": {
+      "lat": "number",
+      "lng": "number"
+    }
+  },
+  "config": {
+    "android": {
+      "apiKey": { "type": "env", "required": "release", "missing": "yandex-mapkit-key-missing" }
+    }
+  },
+  "views": {
+    "yandex-map": {
+      "props": {
+        "apiKey": "option<string>",
+        "lat": "option<number>",
+        "lng": "option<number>",
+        "zoomLevel": "option<number>",
+        "markers": "option<string>",
+        "markersVersion": "option<number>",
+        "selectedId": "option<string>",
+        "clustering": "option<bool>",
+        "clusterRadius": "option<number>",
+        "clusterMinZoom": "option<number>",
+        "showUser": "option<bool>",
+        "night": "option<bool>",
+        "polyline": "option<string>",
+        "polylineColor": "option<string>",
+        "fitKey": "option<string>",
+        "fitPadding": "option<number>"
+      },
+      "events": [
+        { "event": "markerPress", "args": ["YandexMarkerPress"] },
+        { "event": "cameraChange", "args": ["YandexCamera"] },
+        { "event": "mapPress", "args": ["YandexPoint"] }
+      ]
+    }
+  },
+  "names": []
+}

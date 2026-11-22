@@ -1,0 +1,15 @@
+{
+  "kind": "implementation",
+  "implements": "exact-yandex-mapkit@^0.1",
+  "platform": "android",
+  "targets": ["android"],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": ["yandex-map"],
+  "hatches": [],
+  "sources": { "kotlin": ["."] },
+  "maven": ["com.yandex.android:maps.mobile:4.45.0-lite"],
+  "artifacts": [],
+  "class": "uz.softwhere.exactyandexmapkit.YandexMapModule"
+}

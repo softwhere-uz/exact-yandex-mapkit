@@ -1,0 +1,16 @@
+test "the map is placed with its stations and a list button selects one"
+  clock data
+  expect tree has "map"
+  expect text "selected" == "No station selected"
+  tap "pick-s1"
+  expect text "selected" == "Selected: Amir Temur 1"
+  expect state selected == "s1"
+
+test "the route and clustering toggle"
+  clock data
+  expect text "route" == "Hide route"
+  tap "route"
+  expect text "route" == "Show route"
+  expect state fits == 2
+  tap "clustering"
+  expect text "clustering" == "Clustering off"

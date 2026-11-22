@@ -1,0 +1,33 @@
+{
+  "host": {
+    "web": {},
+    "android": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "YandexMapDemo",
+  "short_name": "YandexMapDemo",
+  "id": "uz.softwhere.yandexmapdemo",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "uz.softwhere.yandexmapdemo",
+    "name": "YandexMapDemo"
+  },
+  "env": [
+    "YANDEX_MAPKIT_API_KEY"
+  ],
+  "packages": {
+    "exact-yandex-mapkit": {
+      "android": {
+        "apiKey": {
+          "env": "YANDEX_MAPKIT_API_KEY"
+        }
+      }
+    }
+  }
+}

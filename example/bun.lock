@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "example",
+      "dependencies": {
+        "exact-yandex-mapkit": "file:vendor/exact-yandex-mapkit-0.1.0.tgz",
+      },
+    },
+  },
+  "packages": {
+    "exact-yandex-mapkit": ["exact-yandex-mapkit@vendor/exact-yandex-mapkit-0.1.0.tgz", {}, "sha512-rBhUZRYp7eigeG8iKBCCtsSHzVtRxbFiqN0hUxcLMIyg1VlsMT/bJrogUnDnnC/q/vp2LhU4aKOUm8oszp72kg=="],
+  }
+}

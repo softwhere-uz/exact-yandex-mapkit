@@ -36,7 +36,11 @@ public final class YandexMapModule: NSObject, ExactPackage {
         guard tag == "yandex-map" else { throw ExactPackageRefusal("no view \(tag)") }
         let apiKey = (props["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let node = MapNode(id: id, apiKey: apiKey, events: events, log: context.log)
-        node.ended = { [weak self] in self?.maps[id] = nil }
+        // Forget only this node: a later node may already hold the same id.
+        node.ended = { [weak self, weak node] in
+            guard let self, let node, self.maps[id] === node else { return }
+            self.maps[id] = nil
+        }
         maps[id] = node
         try node.setProps(props)
         events.load()

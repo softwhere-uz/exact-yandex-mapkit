@@ -17,6 +17,9 @@ All notable changes to this package are recorded here. The format follows
   Metal and IOSurface) as link settings. The map code lives there because Yandex's framework hides its symbols and
   Exact links Swift packages into one dynamic library. `apple/exact.json` names it in `swiftPackages`;
   `apple/YandexMapModule.swift` adapts its public `YandexMap` to Exact.
+- iOS: the Swift package ships MapKit's resource bundle and the `YandexMapsMobileSwiftResources` class MapKit
+  looks for, as Yandex's own Swift package does (the CocoaPods pod copies that bundle into the app instead). This was
+  a precaution; it did not cause the launch crash listed under Fixed.
 - `apple/PrivacyInfo.xcprivacy`: required-reason declarations for the APIs Yandex's binary imports.
 - `apple/local-spm-mirror.sh`, which serves that Swift package from a local git repository under its intended public
   URL until it is published, with a reproducible revision.
@@ -30,8 +33,6 @@ All notable changes to this package are recorded here. The format follows
 
 - iOS: the app stopped at launch with "Map should have size > 0". The first camera fit ran once the view had a size,
   but before MapKit's own window had one. The fit now waits for the map window's size (`YMKMapSizeChangedListener`).
-- iOS: the Swift package now ships MapKit's resource bundle and the `YandexMapsMobileSwiftResources` class MapKit
-  looks for, as Yandex's own Swift package does. The CocoaPods pod copies that bundle into the app instead.
 
 ### Changed
 
@@ -42,7 +43,7 @@ All notable changes to this package are recorded here. The format follows
 
 - The Swift package's repository (`github.com/softwhere-uz/exact-yandex-mapkit-ios`) is not published, so an app needs
   `local-spm-mirror.sh` before `bun exact.mjs lock`.
-- The iOS map has been compiled, not yet run on a simulator or a phone.
+- The iOS map has run on an iOS 26 simulator (EAS build `e8eb902d`), not yet on a phone.
 - `config.ios.apiKey`: on iOS the key comes only from the `apiKey` prop, and a release build without one is not
   refused.
 

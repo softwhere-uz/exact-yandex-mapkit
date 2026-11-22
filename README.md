@@ -52,7 +52,7 @@ From your app's directory:
 
 ```sh
 bun exact.mjs add ../exact-yandex-mapkit       # a local checkout, as a file: dependency
-bun exact.mjs add exact-yandex-mapkit          # from npm, once it is published (0.1.0 is not on npm yet)
+bun exact.mjs add exact-yandex-mapkit          # from npm, once it is published (it is not on npm yet)
 ```
 
 ### 3. Configure the key
@@ -107,7 +107,7 @@ For an x86_64 emulator, add `--abis x86_64`, or `--abis arm64-v8a,x86_64` for bo
 
 Exact links native iOS libraries from Swift packages only; it does not run CocoaPods. Yandex ships YandexMapsMobile as a CocoaPods pod, so the iOS map is a Swift package of its own: [`apple/ExactYandexMapKitIOS`](./apple/ExactYandexMapKitIOS/Package.swift). `apple/YandexMapModule.swift`, the Exact package's own Swift, is a thin adapter over it.
 
-- **The binary is Yandex's own.** The Swift package has a `binaryTarget` whose URL is the archive the `YandexMapsMobile 4.45.0-lite` podspec downloads (`maps-ios-pods-public.s3.yandex.net/YandexMapsMobile-4.45.0-lite.framework.zip`), with its SHA-256 as the checksum. SwiftPM downloads it at build time and refuses it if the bytes differ. Nothing of Yandex's is stored in this repository. The archive's xcframework, `YandexMapsMobileLite.xcframework`, works as a binary target as it is, so it is not repackaged. The archive also carries a `YandexMapsMobile.bundle`, which holds only an `Info.plist`, and some symbol maps; neither is used.
+- **The binary is Yandex's own.** The Swift package has a `binaryTarget` whose URL is the archive the `YandexMapsMobile 4.45.0-lite` podspec downloads (`maps-ios-pods-public.s3.yandex.net/YandexMapsMobile-4.45.0-lite.framework.zip`), with its SHA-256 as the checksum. SwiftPM downloads it at build time and refuses it if the bytes differ. Nothing of Yandex's is stored in this repository. The archive's xcframework, `YandexMapsMobileLite.xcframework`, works as a binary target as it is, so it is not repackaged. The archive also carries a `YandexMapsMobile.bundle`, which holds only an `Info.plist`, and some symbol maps. A binary target cannot carry that bundle, so the Swift package ships a copy of its `Info.plist` as `Resources/Contents.bundle` and hands it to MapKit through a `YandexMapsMobileSwiftResources` class, as Yandex's own Swift package does. The symbol maps are not shipped.
 - **Why the map code is in the Swift package.** Yandex's static framework marks its symbols private external. Exact links all of an app's Swift packages into one dynamic library, and a dynamic library cannot export hidden symbols, so Swift outside that library (the Exact package's own) cannot call MapKit. The code that calls MapKit is therefore compiled into that library, and it offers a public `YandexMap` class that uses only UIKit and Foundation types.
 - **Link settings.** The source target links what the podspec lists (`libc++`, `libresolv` and the system frameworks), plus Metal and IOSurface, which MapKit's Metal renderer needs once the whole archive is linked.
 - **Privacy manifest.** Yandex's archive has none, and Exact refuses a library that uses required-reason APIs without one. [`apple/PrivacyInfo.xcprivacy`](./apple/PrivacyInfo.xcprivacy) declares system boot time (35F9.1), file timestamps (C617.1) and disk space (E174.1), the APIs Yandex's binary imports. These reasons are this package's reading of how MapKit uses them, not Yandex's statement; confirm them before an App Store submission.
@@ -263,7 +263,7 @@ The package pins the `lite` flavor, which has the map, placemarks, clustering, p
 
 ## Troubleshooting
 
-- **The map shows Yandex's key notice and no tiles.** The app passed no `apiKey`. Set `YANDEX_MAPKIT_API_KEY` and rebuild. The device log (`adb logcat -s exact`) has `yandex-map: no apiKey…`.
+- **The map shows Yandex's key notice and no tiles.** The app passed no `apiKey`. Set `YANDEX_MAPKIT_API_KEY` and rebuild. On Android the device log (`adb logcat -s exact`) has `yandex-map: no apiKey…`. On iOS that line did not appear in the simulator's log during testing; MapKit's own `Invalid api key` line did.
 - **The build says Gradle locks or verification metadata do not match.** Run `bun exact.mjs android --write-locks`, then review and commit `gradle.lockfile` and `gradle-verification.xml`.
 - **`showUser` shows nothing.** The app must hold `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` on Android, or the when-in-use location permission on iOS. The log says `showUser without a location permission`. The layer appears when `showUser` next changes, or when the app comes back to the foreground.
 - **iOS: `Swift packages need a lock` or a lock mismatch.** Run `sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh` (until the Swift package's repository is published), then `bun exact.mjs lock`, and commit `Package.resolved`.

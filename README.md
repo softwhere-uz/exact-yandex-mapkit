@@ -35,9 +35,9 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 | exact-yandex-mapkit | Yandex MapKit (Android) | Exact |
 | --- | --- | --- |
-| 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `main` from November 2026 (package views, `maven` in an implementation's `exact.json`) |
+| 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `main` at `82be4bdc` (November 2026), the commit 0.1.0 was built and checked against. It needs package views and `maven` in an implementation's `exact.json` |
 
-Exact has no releases or tags. Build against a recent checkout and run `bun exact.mjs update` in your app.
+Exact has no releases or tags. A later `main` will likely work, but only `82be4bdc` was tested. After you update Exact, run `bun exact.mjs update` and `bun exact.mjs android --write-locks` in your app.
 
 ## Installation
 
@@ -50,8 +50,8 @@ Get a **MapKit Mobile SDK** key in the [Yandex Developer Dashboard](https://deve
 From your app's directory:
 
 ```sh
-bun exact.mjs add exact-yandex-mapkit          # from npm
-bun exact.mjs add ../exact-yandex-mapkit       # or a local checkout, as a file: dependency
+bun exact.mjs add ../exact-yandex-mapkit       # a local checkout, as a file: dependency
+bun exact.mjs add exact-yandex-mapkit          # from npm, once it is published (0.1.0 is not on npm yet)
 ```
 
 ### 3. Configure the key

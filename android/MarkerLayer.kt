@@ -7,6 +7,8 @@ package uz.softwhere.exactyandexmapkit
 
 import android.graphics.PointF
 import com.yandex.mapkit.geometry.Point
+import com.yandex.mapkit.map.BaseMapObjectCollection
+import com.yandex.mapkit.map.PlacemarkMapObject
 import com.yandex.mapkit.map.Cluster
 import com.yandex.mapkit.map.ClusterListener
 import com.yandex.mapkit.map.ClusterTapListener
@@ -67,15 +69,23 @@ class MarkerLayer(
         minZoom = clusterMinZoom
         night = nightMode
         clear()
-        val target: MapObjectCollection = if (clustering) {
-            root.addClusterizedPlacemarkCollection(WeakReference(clusterListener)).also { clustered = it }
+        // ClusterizedPlacemarkCollection and MapObjectCollection both declare addPlacemark, but their common
+        // supertype (BaseMapObjectCollection) does not, so each branch hands back its own.
+        val place: (Point, ImageProvider, IconStyle) -> PlacemarkMapObject
+        val target: BaseMapObjectCollection
+        if (clustering) {
+            val c = root.addClusterizedPlacemarkCollection(WeakReference(clusterListener)).also { clustered = it }
+            place = { p, image, style -> c.addPlacemark(p, image, style) }
+            target = c
         } else {
-            root.addCollection().also { plain = it }
+            val c = root.addCollection().also { plain = it }
+            place = { p, image, style -> c.addPlacemark(p, image, style) }
+            target = c
         }
         target.addTapListener(WeakReference(tapListener))
         val style = IconStyle().setAnchor(PointF(0.5f, 0.5f))
         for (spec in markers) {
-            val placemark = target.addPlacemark(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, false, night)), style)
+            val placemark = place(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, false, night)), style)
             placemark.userData = spec.id
         }
         clustered?.clusterPlacemarks(radius, minZoom)

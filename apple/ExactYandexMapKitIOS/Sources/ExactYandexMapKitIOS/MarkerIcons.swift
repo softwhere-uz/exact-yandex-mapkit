@@ -1,10 +1,17 @@
 // exact-yandex-mapkit on iOS: marker and cluster icons drawn in code, so the package needs no image assets. The
 // drawing, colours and sizes are those of android/MarkerIcons.kt, in points where Android uses dp.
 //
-// A marker is a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour
-// (`status`) at the lower right; the selected marker is larger and carries its `label` underneath. A cluster is a
-// disc in the ring colour of its most common kind with its count. Images are cached by what they show, so a
-// thousand markers of four kinds and three statuses make twelve images.
+// Two marker looks (Props.swift says which a marker gets):
+// - 0.2's: a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour (`status`)
+//   at the lower right. A cluster is a disc in the ring colour of its most common kind with its count.
+// - 0.3's (Tokens.swift): a paper disc inside a neutral ink ring whose style says the power (`thin`, `thick`, `halo`,
+//   `split`), with a centre glyph in the status's colour whose shape repeats the status (`fill`, `ring`, `bar`,
+//   `dashed`). With an icon, the icon fills the ring and the glyph moves to the lower right. A cluster is a paper disc
+//   with an ink ring and its count, plus a green dot when any of its markers is free.
+// Either way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
+// and a border in its tone's colour, and a pointer, drawn above its point so it clears a marker there.
+//
+// Images are cached by what they show, so a thousand markers of four ring styles and four statuses make sixteen.
 import UIKit
 
 /// A colour as 0xAARRGGBB, as Android's colour ints are, so both platforms share the tables and the hash.
@@ -18,6 +25,28 @@ final class MarkerIcons {
     private static let dotFraction: CGFloat = 0.34
     private static let labelPt: CGFloat = 12
     private static let labelMax = 28
+
+    // 0.3's look, as fractions of the disc's diameter (thin ring 1.8 pt and thick 3.9 pt on a 30 pt marker).
+    private static let thin: CGFloat = 0.06
+    private static let thick: CGFloat = 0.13
+    private static let halo: CGFloat = 0.05
+    private static let haloGap: CGFloat = 0.05
+    private static let haloAlpha: CGFloat = 0.55
+    private static let glyphFraction: CGFloat = 0.42
+    private static let dashes: CGFloat = 8
+
+    // Badges, in points.
+    private static let badgePt: CGFloat = 12
+    private static let badgeHeight: CGFloat = 22
+    private static let badgePad: CGFloat = 8
+    private static let badgeDot: CGFloat = 6
+    private static let badgeBorder: CGFloat = 1.5
+    private static let badgePointer: CGFloat = 5
+    /// The empty space under a badge's pointer, so a badge on a marker's point sits just above the marker.
+    private static let badgeGap: CGFloat = markerPt / 2 + 1
+
+    /// The side an icon is decoded to: the selected marker's disc.
+    static let iconPt: CGFloat = selectedPt
 
     /// Ring colours for common kinds; any `#rrggbb` kind is used as written, any other string gets a stable colour
     /// from `palette`.
@@ -77,11 +106,20 @@ final class MarkerIcons {
 
     private let cache = NSCache<NSString, UIImage>()
 
-    init() { cache.countLimit = 64 }
+    init() { cache.countLimit = 96 }
 
     /// The marker's image; its anchor is the disc's centre, which `anchorY` gives as a fraction of the height.
-    func marker(_ spec: MarkerSpec, selected: Bool, night: Bool) -> UIImage {
+    /// `icon` is the marker's decoded icon, or nil while it loads (or when it has none).
+    func marker(_ spec: MarkerSpec, selected: Bool, night: Bool, icon: UIImage? = nil) -> UIImage {
         let label = selected ? String(spec.label.prefix(Self.labelMax)) : ""
+        if spec.styled {
+            let ring = Tokens.ring(spec.ring), glyph = Tokens.glyph(spec.glyph, status: spec.status), tone = Tokens.tone(spec.status)
+            let key = "s|\(ring)|\(glyph)|\(tone)|\(selected)|\(night)|\(label)|\(icon != nil ? spec.icon : "")" as NSString
+            if let hit = cache.object(forKey: key) { return hit }
+            let image = drawStyled(ring: ring, glyph: glyph, tone: tone, selected: selected, night: night, label: label, icon: icon)
+            cache.setObject(image, forKey: key)
+            return image
+        }
         let ring = Self.kindColor(spec.kind), status = Self.statusColor(spec.status)
         let key = "m|\(ring)|\(status.map { String($0) } ?? "-")|\(selected)|\(night)|\(label)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
@@ -95,6 +133,25 @@ final class MarkerIcons {
         guard selected, hasLabel else { return 0.5 }
         let disc = Self.selectedPt
         return (disc / 2) / (disc + labelHeight)
+    }
+
+    /// A 0.3 cluster: paper, an ink ring and the count, with a green dot when any marker in it is free.
+    func styledCluster(count: Int, anyFree: Bool, night: Bool) -> UIImage {
+        let key = "sc|\(count)|\(anyFree)|\(night)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let image = drawStyledCluster(count: count, anyFree: anyFree, night: night)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// A badge's image; its anchor is the bottom centre (0.5, 1), its point.
+    func badge(text: String, tone: String, night: Bool) -> UIImage {
+        let color = Tokens.tone(tone)
+        let key = "b|\(text)|\(color)|\(night)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let image = drawBadge(text: text, tone: color, night: night)
+        cache.setObject(image, forKey: key)
+        return image
     }
 
     func cluster(count: Int, color: ARGB) -> UIImage {
@@ -128,17 +185,7 @@ final class MarkerIcons {
                 circle(dx, dy, dotR + 1.5, night ? 0xFF111827 : 0xFFFFFFFF)
                 circle(dx, dy, dotR, status)
             }
-            if !label.isEmpty {
-                // Android draws text from its baseline; UIKit from the top of the line, so lift by the ascender.
-                let baseline = disc + Self.labelPt * 1.2
-                let width = (label as NSString).size(withAttributes: [.font: font]).width
-                let origin = CGPoint(x: cx - width / 2, y: baseline - font.ascender)
-                let halo = Self.color(night ? 0xFF111827 : 0xFFFFFFFF), ink = Self.color(night ? 0xFFFFFFFF : 0xFF111827)
-                // A positive stroke width strokes only, in points as a percentage of the font size: 3 pt here.
-                (label as NSString).draw(at: origin, withAttributes: [.font: font, .strokeColor: halo,
-                                                                       .strokeWidth: 3 / Self.labelPt * 100])
-                (label as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: ink])
-            }
+            if !label.isEmpty { Self.drawLabel(label, cx: cx, disc: disc, night: night) }
         }
     }
 
@@ -157,6 +204,180 @@ final class MarkerIcons {
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
             let text = (label as NSString).size(withAttributes: attrs)
             (label as NSString).draw(at: CGPoint(x: c - text.width / 2, y: c - text.height / 2), withAttributes: attrs)
+        }
+    }
+
+    // MARK: 0.3's look
+
+    private func drawStyled(ring: String, glyph: String, tone: ARGB, selected: Bool, night: Bool, label: String, icon: UIImage?) -> UIImage {
+        let disc = selected ? Self.selectedPt : Self.markerPt
+        let font = UIFont.boldSystemFont(ofSize: Self.labelPt)
+        let labelWidth = label.isEmpty ? 0 : (label as NSString).size(withAttributes: [.font: font]).width + 12
+        let size = CGSize(width: max(max(disc, labelWidth).rounded(.down), 1),
+                          height: max((disc + (label.isEmpty ? 0 : labelHeight)).rounded(.down), 1))
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let cx = size.width / 2, cy = disc / 2, r = disc / 2 - 1
+            let ink = Tokens.inkColor(night: night), paper = Tokens.paperColor(night: night)
+            Self.fillCircle(cg, cx, cy, r, paper)
+            let inner = Self.drawRing(cg, ring, cx, cy, r, disc, ink)
+            if let icon {
+                Self.drawIcon(cg, icon, cx, cy, inner - 0.5)
+                let g = r * 0.34, gx = cx + r * 0.62, gy = cy + r * 0.62
+                Self.fillCircle(cg, gx, gy, g + 1.5, paper)
+                Self.drawGlyph(cg, glyph, gx, gy, g, tone)
+            } else {
+                Self.drawGlyph(cg, glyph, cx, cy, r * Self.glyphFraction, tone)
+            }
+            if !label.isEmpty { Self.drawLabel(label, cx: cx, disc: disc, night: night) }
+        }
+    }
+
+    private static func fillCircle(_ cg: CGContext, _ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ argb: ARGB) {
+        cg.setFillColor(color(argb).cgColor)
+        cg.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    /// A ring of width `w` whose outer edge is radius `outer`.
+    private static func strokeCircle(_ cg: CGContext, _ x: CGFloat, _ y: CGFloat, _ outer: CGFloat, _ w: CGFloat, _ argb: ARGB) {
+        let radius = outer - w / 2
+        cg.setStrokeColor(color(argb).cgColor)
+        cg.setLineWidth(w)
+        cg.strokeEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    /// Draws the ink ring of style `ring` inside radius `r`; returns the radius left inside it.
+    private static func drawRing(_ cg: CGContext, _ ring: String, _ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ disc: CGFloat, _ ink: ARGB) -> CGFloat {
+        cg.setLineDash(phase: 0, lengths: [])
+        cg.setLineCap(.butt)
+        let thinW = disc * thin, thickW = disc * thick
+        switch ring {
+        case "thick":
+            strokeCircle(cg, cx, cy, r, thickW, ink)
+            return r - thickW
+        case "halo":
+            let haloW = disc * halo
+            let faded = (ink & 0x00FF_FFFF) | (UInt32(haloAlpha * 255) << 24)
+            strokeCircle(cg, cx, cy, r, haloW, faded)
+            let outer = r - haloW - disc * haloGap
+            strokeCircle(cg, cx, cy, outer, thickW, ink)
+            return outer - thickW
+        case "split":
+            // Left half thin, right half thick: AC and DC on one site.
+            cg.setStrokeColor(color(ink).cgColor)
+            let left = UIBezierPath(arcCenter: CGPoint(x: cx, y: cy), radius: r - thinW / 2, startAngle: .pi / 2, endAngle: .pi * 1.5, clockwise: true)
+            left.lineWidth = thinW
+            left.stroke()
+            let right = UIBezierPath(arcCenter: CGPoint(x: cx, y: cy), radius: r - thickW / 2, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: true)
+            right.lineWidth = thickW
+            right.stroke()
+            return r - thickW
+        default:
+            strokeCircle(cg, cx, cy, r, thinW, ink)
+            return r - thinW
+        }
+    }
+
+    /// The status glyph of radius `g` in `tone`: a filled disc, a thick ring, a ring with a bar, or a dashed ring.
+    private static func drawGlyph(_ cg: CGContext, _ glyph: String, _ cx: CGFloat, _ cy: CGFloat, _ g: CGFloat, _ tone: ARGB) {
+        cg.setLineDash(phase: 0, lengths: [])
+        cg.setLineCap(.butt)
+        switch glyph {
+        case "ring":
+            strokeCircle(cg, cx, cy, g, g * 0.55, tone)
+        case "bar":
+            let w = g * 0.32
+            strokeCircle(cg, cx, cy, g, w, tone)
+            let d = (g - w / 2) * 0.7071
+            cg.setLineWidth(w)
+            cg.move(to: CGPoint(x: cx - d, y: cy + d))
+            cg.addLine(to: CGPoint(x: cx + d, y: cy - d))
+            cg.strokePath()
+        case "dashed":
+            let w = g * 0.32, radius = g - w / 2
+            let dash = (2 * .pi * radius) / (dashes * 2)
+            cg.setLineDash(phase: 0, lengths: [dash, dash])
+            strokeCircle(cg, cx, cy, g, w, tone)
+            cg.setLineDash(phase: 0, lengths: [])
+        default:
+            fillCircle(cg, cx, cy, g, tone)
+        }
+    }
+
+    /// `icon` scaled to cover a circle of radius `radius`, clipped to it.
+    private static func drawIcon(_ cg: CGContext, _ icon: UIImage, _ cx: CGFloat, _ cy: CGFloat, _ radius: CGFloat) {
+        guard radius > 0, icon.size.width > 0, icon.size.height > 0 else { return }
+        let scale = radius * 2 / min(icon.size.width, icon.size.height)
+        let w = icon.size.width * scale, h = icon.size.height * scale
+        cg.saveGState()
+        cg.addEllipse(in: CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2))
+        cg.clip()
+        icon.draw(in: CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h))
+        cg.restoreGState()
+    }
+
+    private static func drawLabel(_ label: String, cx: CGFloat, disc: CGFloat, night: Bool) {
+        let font = UIFont.boldSystemFont(ofSize: labelPt)
+        // Android draws text from its baseline; UIKit from the top of the line, so lift by the ascender.
+        let baseline = disc + labelPt * 1.2
+        let width = (label as NSString).size(withAttributes: [.font: font]).width
+        let origin = CGPoint(x: cx - width / 2, y: baseline - font.ascender)
+        let halo = color(night ? 0xFF111827 : 0xFFFFFFFF), ink = color(night ? 0xFFFFFFFF : 0xFF111827)
+        // A positive stroke width strokes only, in points as a percentage of the font size: 3 pt here.
+        (label as NSString).draw(at: origin, withAttributes: [.font: font, .strokeColor: halo, .strokeWidth: 3 / labelPt * 100])
+        (label as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: ink])
+    }
+
+    private func drawStyledCluster(count: Int, anyFree: Bool, night: Bool) -> UIImage {
+        let label = count > 999 ? "999+" : String(count)
+        let side = (Self.clusterPt * (label.count > 2 ? 1.2 : 1)).rounded(.down)
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let c = side / 2, r = c - 1
+            let ink = Tokens.inkColor(night: night), paper = Tokens.paperColor(night: night)
+            Self.fillCircle(cg, c, c, r, paper)
+            Self.strokeCircle(cg, c, c, r, 2.5, ink)
+            let font = UIFont.boldSystemFont(ofSize: 13)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Self.color(ink)]
+            let text = (label as NSString).size(withAttributes: attrs)
+            (label as NSString).draw(at: CGPoint(x: c - text.width / 2, y: c - text.height / 2), withAttributes: attrs)
+            if anyFree {
+                let dot: CGFloat = 4.5
+                let dx = min(c + r * 0.68, side - dot - 1), dy = max(c - r * 0.68, dot + 1)
+                Self.fillCircle(cg, dx, dy, dot + 1.5, paper)
+                Self.fillCircle(cg, dx, dy, dot, Tokens.free)
+            }
+        }
+    }
+
+    private func drawBadge(text label: String, tone: ARGB, night: Bool) -> UIImage {
+        let font = UIFont.boldSystemFont(ofSize: Self.badgePt)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Self.color(Tokens.inkColor(night: night))]
+        let textSize = (label as NSString).size(withAttributes: attrs)
+        let pad = Self.badgePad, dot = Self.badgeDot, gap: CGFloat = 4, h = Self.badgeHeight
+        let border = Self.badgeBorder, pointer = Self.badgePointer
+        let w = max(h, pad + dot + gap + textSize.width + pad)
+        let size = CGSize(width: (w + 2 * border).rounded(.down) + 1, height: (h + 2 * border + pointer + Self.badgeGap).rounded(.down) + 1)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let cx = size.width / 2
+            let pill = CGRect(x: border, y: border, width: w, height: h)
+            // The pointer first, so the pill's border runs across its base.
+            cg.setFillColor(Self.color(tone).cgColor)
+            cg.move(to: CGPoint(x: cx - pointer, y: pill.maxY - border))
+            cg.addLine(to: CGPoint(x: cx + pointer, y: pill.maxY - border))
+            cg.addLine(to: CGPoint(x: cx, y: pill.maxY + pointer))
+            cg.closePath()
+            cg.fillPath()
+            let shape = UIBezierPath(roundedRect: pill, cornerRadius: h / 2)
+            Self.color(Tokens.paperColor(night: night)).setFill()
+            shape.fill()
+            Self.color(tone).setStroke()
+            shape.lineWidth = border
+            shape.stroke()
+            Self.fillCircle(cg, pill.minX + pad + dot / 2, pill.midY, dot / 2, tone)
+            (label as NSString).draw(at: CGPoint(x: pill.minX + pad + dot + gap, y: pill.midY - textSize.height / 2), withAttributes: attrs)
         }
     }
 }

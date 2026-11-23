@@ -1,6 +1,6 @@
 # exact-yandex-mapkit
 
-Yandex Maps (MapKit) for [Expo Exact](https://github.com/expo/exact). It provides a `yandex-map` package view that you place in `app.contract`. The view supports clustering, marker icons drawn in code, a route polyline, the user's location and a camera fit.
+Yandex Maps (MapKit) for [Expo Exact](https://github.com/expo/exact). It provides a `yandex-map` package view that you place in `app.contract`. The view supports clustering, markers drawn in code (a ring style for power and a status glyph, or a logo), text badges, a solid or dashed route polyline, the user's location, a camera fit and the visible bounds.
 
 This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-uz/expo-yandex-mapkit). It reuses that library's Android MapKit code, adapted from the Expo Modules API to Exact's package API. The iOS implementation is Swift written against YandexMapsMobile to match the Android one prop for prop and event for event.
 
@@ -16,25 +16,32 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 - Night mode (`night`).
 
 **Markers**
-- Markers come from one JSON prop: `[{id, lat, lng, kind, status, label}]`.
-- Icons are drawn in code, so the package ships no image assets. Each marker is a ring in its category's colour (`kind`) with a dot in its status's colour (`status`). The selected marker is drawn larger, on top, with its `label` underneath.
-- Clustering uses Yandex's `ClusterizedPlacemarkCollection` (`clusterRadius`, `clusterMinZoom`). Each cluster shows its count in its markers' most common colour. Tapping a cluster zooms in to its markers.
+- Markers come from one JSON prop: `[{id, lat, lng, kind, status, label, ring, glyph, icon}]`.
+- Icons are drawn in code, so the package ships no image assets. In the 0.3 look, a marker is a paper disc in a neutral ring whose style says the power (`ring`: `thin`, `thick`, `halo`, `split`), with a centre glyph whose colour and shape both say the status (`glyph`: `fill`, `ring`, `bar`, `dashed`). Colour means status only, and every status has its own shape, so colour-blind readers lose nothing. See [Marker looks](#marker-looks).
+- Logo pins: `icon` puts a `data:` or `https:` image inside the ring.
+- Markers without `ring`, `glyph` or `icon` keep the 0.2 look: a ring in the category's colour (`kind`) with a status dot.
+- The selected marker is drawn larger, on top, with its `label` underneath.
+- Clustering uses Yandex's `ClusterizedPlacemarkCollection` (`clusterRadius`, `clusterMinZoom`). Tapping a cluster zooms in to its markers.
 
 **Overlays**
-- A route polyline from an encoded polyline (Google's format at precision 5, which OSRM, Valhalla and most routing APIs return).
+- Text badges (`badges`): small unclustered pills above a point, such as the arrival charge at a route's stops. A badge on a marker's point sits just above the marker.
+- A route polyline from an encoded polyline (Google's format at precision 5, which OSRM, Valhalla and most routing APIs return). It can be dashed (`polylineDash`) for an estimated line, at any width (`polylineWidth`).
 - The user location layer, when `showUser` is set and the app holds a location permission.
 
 **Events**
-- `markerPress {id}`, `cameraChange {lat, lng, zoom}` (once the camera comes to rest) and `mapPress {lat, lng}`.
+- `markerPress {id}`, `badgePress {id}`, `cameraChange {lat, lng, zoom, bounds {n, s, e, w}}` (once the camera comes to rest) and `mapPress {lat, lng}`.
 
 ## Status
 
-`0.2.0` adds iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `e8eb902d-a6d6-4122-971a-56cff2c3aaaa`, November 2026). That app ran on an iOS 26 simulator in an EAS Simulator session: it drew the map with markers, the route and its fit, selected a marker on a tap (larger, with its label), switched to night mode, and zoomed in when a cluster was tapped. That run had no MapKit key either, so Yandex drew its grid and logged "Invalid api key". It has not been run on a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
+`0.3.0` adds the status-glyph marker look, logo pins, text badges, a dashed route and the camera's visible bounds, on Android and iOS, and the iOS Swift package is now published (no local mirror step). The Android example ran on an x86_64 Android 15 emulator with a real MapKit key: Yandex tiles of Tashkent, every ring style and glyph, both logo pins, the badges (a tap raised `badgePress`), the dashed estimated route, night mode, the classic markers, and `bounds` on each `cameraChange`. The iOS example built on EAS and launched on the worker's simulator, keyless (Yandex's grid), drawing the new markers, both logo pins, the route and the bounds line.
+
+`0.2.0` added iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `e8eb902d-a6d6-4122-971a-56cff2c3aaaa`, November 2026). That app ran on an iOS 26 simulator in an EAS Simulator session: it drew the map with markers, the route and its fit, selected a marker on a tap (larger, with its label), switched to night mode, and zoomed in when a cluster was tapped. That run had no MapKit key either, so Yandex drew its grid and logged "Invalid api key". It has not been run on a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
 
 ## Compatibility
 
 | exact-yandex-mapkit | Yandex MapKit (Android) | Yandex MapKit (iOS) | Exact |
 | --- | --- | --- | --- |
+| 0.3.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the published Swift package `exact-yandex-mapkit-ios` 0.3.0 | `main` at `82be4bdc` |
 | 0.2.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, as a Swift package | `main` at `82be4bdc` (November 2026). It needs package views, `maven` and `swiftPackages` in an implementation's `exact.json` |
 | 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | none | `main` at `82be4bdc` |
 
@@ -111,15 +118,16 @@ Exact links native iOS libraries from Swift packages only; it does not run Cocoa
 - **Why the map code is in the Swift package.** Yandex's static framework marks its symbols private external. Exact links all of an app's Swift packages into one dynamic library, and a dynamic library cannot export hidden symbols, so Swift outside that library (the Exact package's own) cannot call MapKit. The code that calls MapKit is therefore compiled into that library, and it offers a public `YandexMap` class that uses only UIKit and Foundation types.
 - **Link settings.** The source target links what the podspec lists (`libc++`, `libresolv` and the system frameworks), plus Metal and IOSurface, which MapKit's Metal renderer needs once the whole archive is linked.
 - **Privacy manifest.** Yandex's archive has none, and Exact refuses a library that uses required-reason APIs without one. [`apple/PrivacyInfo.xcprivacy`](./apple/PrivacyInfo.xcprivacy) declares system boot time (35F9.1), file timestamps (C617.1) and disk space (E174.1), the APIs Yandex's binary imports. These reasons are this package's reading of how MapKit uses them, not Yandex's statement; confirm them before an App Store submission.
-- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.2.0`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. **That repository is not published yet.** Until it is, [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) builds it locally from `apple/ExactYandexMapKitIOS` and tells git to fetch the URL from there (`url.<local>.insteadOf`). The script commits with a fixed author and date, so the revision depends only on the package's files: `ff058fd30faf96dda39048cdb751026157e4589f` for 0.2.0. Publishing those files the same way keeps that revision. Any change to the Swift package changes the revision, so the version and every app's `Package.resolved` move with it.
+- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.3.0`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. The repository is published: each tag is a single commit that [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) makes from `apple/ExactYandexMapKitIOS` with a fixed author, date and message, so the revision depends only on the package's files and anyone can reproduce it (`sh apple/local-spm-mirror.sh --print`). `0.2.0` is `ff058fd30faf96dda39048cdb751026157e4589f`; `0.3.0` is `246546ed11cbefa1b64f2bd5bae5c97e85ed8aec`. Any change to the Swift package changes the revision, so it ships as a new version with a new tag, and every app's `Package.resolved` moves with it. A published tag is never moved.
 
-In your app, on a Mac:
+In your app (the `lock` step needs a Mac or an EAS macOS worker):
 
 ```sh
-sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh   # until the Swift package's repository is published
 bun exact.mjs lock                                              # writes Package.resolved; review and commit it
 bun exact.mjs ios --release --no-install --json                 # a simulator .app
 ```
+
+To try an unpublished change to the Swift package, `sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh` serves it from a local git repository under the public URL (`url.<local>.insteadOf` in your global git config); `--remove` undoes that.
 
 Add `"ios": {}` under `host` in `app.json`. The map needs iOS 15 or later (Exact's floor is 17). For `showUser`, the app must hold the location permission and declare `NSLocationWhenInUseUsageDescription` (`host.ios.infoPlist`).
 
@@ -129,7 +137,7 @@ The example has an EAS custom build that makes a simulator app: [`example/eas.js
 
 1. builds the Swift package for the simulator and typechecks the adapter against Exact's package seam ([`apple/typecheck.sh`](./apple/typecheck.sh)), so a Swift mistake fails in minutes rather than after Exact's Rust build;
 2. fetches Exact at `EXACT_REF`, its Rust toolchain with the `aarch64-apple-ios-sim` target, its Hermes bundles and crates;
-3. packs this package into the example, serves the Swift package with `local-spm-mirror.sh`, runs `bun exact.mjs lock`, then `bun exact.mjs ios --release --no-install --json`;
+3. packs this package into the example, runs `bun exact.mjs lock` (SwiftPM fetches the published Swift package and must match `Package.resolved`), then `bun exact.mjs ios --release --no-install --json`;
 4. uploads the `.app` as `YandexMapDemo-simulator.tar.gz`;
 5. launches the app on the worker's own simulator ([`example/.ci/smoke-ios-simulator.sh`](./example/.ci/smoke-ios-simulator.sh)) and uploads two screenshots, the app's log and any crash report as the build's artifact. The build does not fail on a crash; open that archive.
 
@@ -162,7 +170,7 @@ component Stations
   action pick(p: YandexMarkerPress)
     selected = p.id
   action moved(c: YandexCamera)
-    // c.lat, c.lng, c.zoom: where the camera came to rest
+    // c.lat, c.lng, c.zoom: where the camera came to rest; c.bounds.n/.s/.e/.w: what is in view
   action pressed(p: YandexPoint)
     selected = ""
 
@@ -182,15 +190,20 @@ In real Contract, the attributes go on one line. They are wrapped here for readi
 ```ts
 stations: (): Result<'stations'> => ({
   json: JSON.stringify([
-    { id: 's1', lat: 41.311, lng: 69.279, kind: 'dc', status: 'available', label: 'Amir Temur' },
-    { id: 's2', lat: 41.285, lng: 69.204, kind: 'ac', status: 'busy', label: 'Chilonzor' },
+    { id: 's1', lat: 41.311, lng: 69.279, status: 'available', ring: 'thick', label: 'Amir Temur' },
+    { id: 's2', lat: 41.285, lng: 69.204, status: 'busy', ring: 'thin', label: 'Chilonzor' },
+    { id: 's3', lat: 41.326, lng: 69.228, status: 'offline', ring: 'halo', icon: 'https://example.com/logo.png' },
   ]),
+  // Optional: text badges, e.g. the charge on arrival.
+  badges: JSON.stringify([{ id: 's1', lat: 41.311, lng: 69.279, text: '62%', tone: 'ok' }]),
 }),
 ```
 
+Pass `badges=stations.badges` on the tag, and `badgePress=…` to hear taps on them. For an estimated route, pass `polylineDash=true` (with a grey `polylineColor` and a thinner `polylineWidth`, so the estimate does not read as a surveyed road).
+
 When the same JSON can describe different markers (for example, after a refetch that changes only statuses), bump `markersVersion` to redraw.
 
-[`example/`](./example) is a whole app: YandexMapDemo, with 32 stations around Tashkent, clustering, a route and a selection.
+[`example/`](./example) is a whole app: YandexMapDemo, with 32 stations around Tashkent in every ring style and status, two logo pins, six arrival badges, clustering, a route that can be drawn as an estimate, the visible bounds and a selection.
 
 ## API reference
 
@@ -203,7 +216,7 @@ Every prop is optional and is a string, a number or a bool.
 | `apiKey` | string | `""` | The MapKit key (see [Configure the key](#3-configure-the-key)). Read once per process. |
 | `lat`, `lng` | number | MapKit's | The camera's centre. It moves the map when the value changes. |
 | `zoomLevel` | number | `12` | The camera's zoom. (`zoom` is a CSS layout property, so Exact refuses it as a prop name.) |
-| `markers` | string | `"[]"` | A JSON array of `{id, lat, lng, kind, status, label}`. Entries without an `id` or finite coordinates are skipped, and so are repeated ids. |
+| `markers` | string | `"[]"` | A JSON array of `{id, lat, lng, kind, status, label, ring, glyph, icon}` (see [Marker looks](#marker-looks)). Entries without an `id` or finite coordinates are skipped, and so are repeated ids. |
 | `markersVersion` | number | — | Change it to redraw the markers when `markers` stays the same. |
 | `selectedId` | string | `""` | The marker drawn as selected. `""` selects none. |
 | `clustering` | bool | `true` | Groups nearby markers into clusters. |
@@ -213,12 +226,38 @@ Every prop is optional and is a string, a number or a bool.
 | `night` | bool | `false` | MapKit's night mode. Marker centres turn dark too. |
 | `polyline` | string | `""` | The route, as an encoded polyline at precision 5. |
 | `polylineColor` | string | `#2563EB` | The route's colour, as `#rrggbb`. |
+| `polylineDash` | bool | `false` | Draws the route dashed (dash 2.4 and gap 1.6 times its width), for an estimated line. |
+| `polylineWidth` | number | `5` | The route's width, in dp on Android and points on iOS (at most 24). |
+| `badges` | string | `"[]"` | A JSON array of `{id, lat, lng, text, tone}`: text pills above their points, never clustered. `text` is cut at 24 characters; entries without an `id`, text or finite coordinates are skipped. `tone` colours the dot and border: a status name, `ok`, `tight`, `short`, `accent` (`#2348C8`) or `#rrggbb`. |
 | `fitKey` | string | `""` | Each new non-empty value fits the camera to the route, or to the markers when there is no route. |
 | `fitPadding` | number | `48` | The fit's inset, in dp on Android and points on iOS. |
 
 The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description on Android and its accessibility label on iOS.
 
-### Marker colours
+### Marker looks
+
+A marker that sets any of `ring`, `glyph` or `icon` gets the 0.3 look: a paper disc in an ink ring (`#0B1512`; in `night`, a dark disc `#171A1F` in a light ring `#E8EBEF`) with a status glyph in the centre.
+
+| `ring` | Drawn as | For |
+| --- | --- | --- |
+| `thin` (the default) | a thin ring | AC |
+| `thick` | a thick ring | DC |
+| `halo` | a thick ring with a faint outer halo | ultra-fast DC |
+| `split` | left half thin, right half thick | AC and DC on one site |
+
+| `status` | Colour (fixed) | Default `glyph` |
+| --- | --- | --- |
+| `free`, `available`, `online`, `ok` | `#0A8754` green | `fill`: a filled disc |
+| `busy`, `occupied`, `charging`, `in_use`, `tight` | `#B86E00` amber | `ring`: a thick ring |
+| `offline`, `unavailable`, `broken`, `maintenance`, `out_of_order`, `short` | `#A8321A` red | `bar`: a ring with a diagonal bar |
+| any other value, or `""` | `#7C838D` grey | `dashed`: a dashed ring |
+| `#rrggbb` | that colour | `fill` |
+
+`glyph` overrides the shape. With `icon`, the image fills the ring (cropped to a circle) and the glyph sits small at the lower right; until a URL icon has loaded, or if it fails (the log says why), the marker is drawn without it. A cluster of such markers is a paper disc with an ink ring and its count, with a green dot when any marker in it is free.
+
+#### The 0.2 look
+
+Markers with none of `ring`, `glyph` and `icon` are drawn as in 0.2:
 
 | `kind` | Ring | | `status` | Dot |
 | --- | --- | --- | --- | --- |
@@ -237,7 +276,8 @@ The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply a
 | Event | Payload (shape) | When |
 | --- | --- | --- |
 | `markerPress` | `YandexMarkerPress {id: string}` | A marker is tapped. The tap is consumed, so it does not also raise `mapPress`. |
-| `cameraChange` | `YandexCamera {lat, lng, zoom: number}` | The camera comes to rest, whoever moved it: a gesture, a prop or a fit. |
+| `badgePress` | `YandexBadgePress {id: string}` | A badge is tapped. The tap is consumed. |
+| `cameraChange` | `YandexCamera {lat, lng, zoom: number, bounds: YandexBounds {n, s, e, w: number}}` | The camera comes to rest, whoever moved it: a gesture, a prop or a fit. `bounds` is the visible region's bounding box in degrees. |
 | `mapPress` | `YandexPoint {lat, lng: number}` | The map is tapped away from any marker. |
 
 Tapping a cluster raises no event. The camera zooms in to the cluster's markers, and `cameraChange` follows.
@@ -253,7 +293,7 @@ Tapping a cluster raises no event. The camera zooms in to the cluster's markers,
 | Platform | Status |
 | --- | --- |
 | Android | Implemented: Yandex MapKit 4.45.0-lite (arm64-v8a and x86_64). |
-| Web | A static box in the map's place, saying how many markers and whether there is a route. It raises no events. A real map (the Yandex JS API) is planned. |
+| Web | A static box in the map's place, saying how many markers and badges and whether there is a route (or an estimated one). It raises no events. A real map (the Yandex JS API) is planned. |
 | iOS | Implemented in Swift: YandexMapsMobile 4.45.0-lite, from a Swift package that wraps Yandex's binary (see [iOS](#5-ios)). Built for the iOS Simulator on EAS and run on an iOS 26 simulator; not yet run on a phone. |
 | macOS, Linux, Windows | Not implemented. |
 
@@ -266,13 +306,13 @@ The package pins the `lite` flavor, which has the map, placemarks, clustering, p
 - **The map shows Yandex's key notice and no tiles.** The app passed no `apiKey`. Set `YANDEX_MAPKIT_API_KEY` and rebuild. On Android the device log (`adb logcat -s exact`) has `yandex-map: no apiKey…`. On iOS that line did not appear in the simulator's log during testing; MapKit's own `Invalid api key` line did.
 - **The build says Gradle locks or verification metadata do not match.** Run `bun exact.mjs android --write-locks`, then review and commit `gradle.lockfile` and `gradle-verification.xml`.
 - **`showUser` shows nothing.** The app must hold `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` on Android, or the when-in-use location permission on iOS. The log says `showUser without a location permission`. The layer appears when `showUser` next changes, or when the app comes back to the foreground.
-- **iOS: `Swift packages need a lock` or a lock mismatch.** Run `sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh` (until the Swift package's repository is published), then `bun exact.mjs lock`, and commit `Package.resolved`.
-- **iOS: SwiftPM cannot fetch `github.com/softwhere-uz/exact-yandex-mapkit-ios`.** The repository is not published yet; run `local-spm-mirror.sh` first. `sh apple/local-spm-mirror.sh --remove` takes its git rewrite away again.
+- **iOS: `Swift packages need a lock` or a lock mismatch.** Run `bun exact.mjs lock` on a Mac (or on the EAS worker) and commit `Package.resolved`. After updating this package, its `Package.resolved` pin must move to the new Swift package version too.
+- **iOS: SwiftPM fetches the Swift package from a local path, or finds the wrong revision.** An earlier `local-spm-mirror.sh` left its git rewrite in your global git config; `sh node_modules/exact-yandex-mapkit/apple/local-spm-mirror.sh --remove` takes it away.
 - **The camera ignores a new `lat`.** A camera prop moves the map only when its value changes. To return to the same place after a pan, use `fitKey`, or change the value.
 
 ## Contributing
 
-The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`. The iOS Swift code is in `apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/`, where each file mirrors the Kotlin file of the same name (`OneYandexMap`, `MarkerLayer`, `MarkerIcons`, `Props`, `Polyline`), and `apple/YandexMapModule.swift` adapts it to Exact. After any change to the Swift package, run `sh apple/local-spm-mirror.sh` and `bun exact.mjs lock` in the example, and commit the new `Package.resolved`.
+The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`. The iOS Swift code is in `apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/`, where each file mirrors the Kotlin file of the same name (`OneYandexMap`, `MarkerLayer`, `MarkerIcons`, `Props`, `Polyline`), and `apple/YandexMapModule.swift` adapts it to Exact. After any change to the Swift package, bump `SPM_VERSION` in `apple/local-spm-mirror.sh` and `exactVersion` in `apple/exact.json`, put the revision `sh apple/local-spm-mirror.sh --print` reports into the example's `Package.resolved` (`test/web.test.mjs` checks it), and, once the change has built, push that commit from the script's work tree to `exact-yandex-mapkit-ios` with the new tag. Never move a published tag.
 
 ```sh
 bun test/web.test.mjs                     # the web box, without a browser

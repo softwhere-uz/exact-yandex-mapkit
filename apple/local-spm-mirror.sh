@@ -1,6 +1,10 @@
 #!/bin/sh
 # Serves apple/ExactYandexMapKitIOS to SwiftPM from a local git repository, standing in for its public home.
 #
+# The Swift package is published at SPM_URL (0.2.0 and 0.3.0), so apps do not need this script. It is how each
+# published revision is made (push the --print work tree's commit with its tag; never move a tag), and it serves an
+# unpublished change locally before that.
+#
 # Exact takes a Swift package only by an https URL and an exact version (app.json's and exact.json's
 # `swiftPackages`), and it pins the package's git revision in the app's Package.resolved. The Swift package in
 # ExactYandexMapKitIOS/ is meant to live at SPM_URL below, tagged SPM_VERSION. Until it is published there, this
@@ -21,7 +25,7 @@
 set -eu
 
 SPM_URL="https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git"
-SPM_VERSION="0.2.0"
+SPM_VERSION="0.3.0"
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source_dir="$here/ExactYandexMapKitIOS"

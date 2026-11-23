@@ -4,10 +4,13 @@
 //   a person's pan is not undone by an unrelated update. The first values place the camera without animation.
 // - `fitKey`: each new non-empty value fits the camera to the route polyline, or to the markers when there is no
 //   polyline, inset by `fitPadding` points. A fit asked before the view has a size runs once it has one.
-// - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed.
+// - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed; badges only when
+//   `badges` or night mode changed.
+// - The route is solid, or dashed with `polylineDash` (an estimated line), `polylineWidth` points wide.
 // - Events go to `emit` as a name and one payload, which the Exact package sends as declared events:
-//   `cameraChange {lat, lng, zoom}` when the camera comes to rest, whoever moved it; `markerPress {id}` for a tap on a marker; `mapPress {lat, lng}` for a tap on
-//   the map away from any marker.
+//   `cameraChange {lat, lng, zoom, bounds {n, s, e, w}}` when the camera comes to rest, whoever moved it;
+//   `markerPress {id}` for a tap on a marker; `badgePress {id}` for a tap on a badge; `mapPress {lat, lng}` for a tap
+//   on the map away from either.
 import CoreLocation
 import UIKit
 import YandexMapsMobile
@@ -26,8 +29,10 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
     private static let fitSeconds: Float = 0.5
     private static let defaultZoom: Float = 12
     private static let maxFitZoom: Float = 17
-    private static let polylineWidth: Float = 5
     private static let defaultRouteColor: ARGB = 0xFF2563EB
+    /// A dashed route's dash and gap, as multiples of its width.
+    private static let dash: Float = 2.4
+    private static let gap: Float = 1.6
 
     let id: String
     private let emit: (String, [String: Any]) -> Void
@@ -35,7 +40,9 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
     private let host = MapHost(frame: .zero)
     private let mapView: YMKMapView
     private let icons = MarkerIcons()
+    private let images: IconLoader
     private var markers: MarkerLayer!
+    private var badges: BadgeLayer!
     private var route: YMKPolylineMapObject?
     private var routePoints: [YMKPoint] = []
     private var userLayer: YMKUserLocationLayer?
@@ -53,14 +60,17 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         self.emit = emit
         self.log = log
         mapView = YMKMapView(frame: .zero)
+        images = IconLoader(side: MarkerIcons.iconPt * UIScreen.main.scale, log: log)
         super.init()
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mapView.frame = host.bounds
         host.addSubview(mapView)
         host.clipsToBounds = true
-        markers = MarkerLayer(root: map.mapObjects, icons: icons,
+        markers = MarkerLayer(root: map.mapObjects, icons: icons, images: images,
                               onMarker: { [weak self] in self?.markerTapped($0) },
                               onCluster: { [weak self] in self?.clusterTapped($0) })
+        badges = BadgeLayer(root: map.mapObjects, icons: icons, onBadge: { [weak self] in self?.badgeTapped($0) })
+        images.loaded = { [weak self] in self?.markers.iconLoaded($0) }
         map.addCameraListener(with: self)
         map.addInputListener(with: self)
         mapView.mapWindow.addSizeChangedListener(with: self)
@@ -86,7 +96,9 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
                         clusterMinZoom: next.clusterMinZoom, night: next.night)
         }
         markers.select(next.selectedId)
-        if first || prev?.polyline != next.polyline || prev?.polylineColor != next.polylineColor { drawRoute(next) }
+        if first || prev?.badgesJson != next.badgesJson || prev?.night != next.night { badges.set(next.badges(), night: next.night) }
+        if first || prev?.polyline != next.polyline || prev?.polylineColor != next.polylineColor ||
+            prev?.polylineDash != next.polylineDash || prev?.polylineWidth != next.polylineWidth { drawRoute(next) }
         if first || prev?.showUser != next.showUser { applyUser(next.showUser) }
         if !next.fitKey.isEmpty && next.fitKey != prev?.fitKey { pendingFit = true; fit() }
         if !next.label.isEmpty {
@@ -105,6 +117,8 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         map.removeInputListener(with: self)
         mapView.mapWindow.removeSizeChangedListener(with: self)
         markers.clear()
+        badges.clear()
+        images.close()
         userLayer?.setVisibleWithOn(false)
     }
 
@@ -141,9 +155,13 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         let color = MarkerIcons.parseColor(next.polylineColor) ?? Self.defaultRouteColor
         object.setStrokeColorWith(MarkerIcons.color(color))
         let style = YMKLineStyle()
-        style.strokeWidth = Self.polylineWidth
+        let width = Float(next.polylineWidth)
+        style.strokeWidth = width
         style.outlineColor = .white
         style.outlineWidth = 1.5
+        // 0 is MapKit's solid line: set both every time, so a line that was dashed does not stay dashed.
+        style.dashLength = next.polylineDash ? width * Self.dash : 0
+        style.gapLength = next.polylineDash ? width * Self.gap : 0
         object.style = style
         object.zIndex = 10
     }
@@ -203,6 +221,20 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         emit("markerPress", ["id": markerId])
     }
 
+    private func badgeTapped(_ badgeId: String) {
+        log("map \(id): badgePress \(badgeId)")
+        emit("badgePress", ["id": badgeId])
+    }
+
+    /// The visible region's bounding box, `{n, s, e, w}` in degrees.
+    private func bounds() -> [String: Any] {
+        let r = map.visibleRegion
+        let lats = [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight].map(\.latitude)
+        let lngs = [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight].map(\.longitude)
+        return ["n": Self.round(lats.max()!, 6), "s": Self.round(lats.min()!, 6),
+                "e": Self.round(lngs.max()!, 6), "w": Self.round(lngs.min()!, 6)]
+    }
+
     private func clusterTapped(_ points: [YMKPoint]) {
         guard !points.isEmpty, hasSize else { return }
         let current = map.cameraPosition
@@ -232,7 +264,8 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         guard finished else { return }
         emit("cameraChange", ["lat": Self.round(cameraPosition.target.latitude, 6),
                                       "lng": Self.round(cameraPosition.target.longitude, 6),
-                                      "zoom": Self.round(Double(cameraPosition.zoom), 3)])
+                                      "zoom": Self.round(Double(cameraPosition.zoom), 3),
+                                      "bounds": bounds()])
     }
 
     func onMapTap(with map: YMKMap, point: YMKPoint) {

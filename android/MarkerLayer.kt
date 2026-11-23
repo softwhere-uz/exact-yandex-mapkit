@@ -2,7 +2,8 @@
 // collection when clustering is off), plus the selected marker drawn larger, on top and never clustered.
 //
 // MapKit holds every listener weakly, so each one is a strong field here. A tap on a marker reports its id and is
-// consumed, so it never also reaches the map as a press; a tap on a cluster zooms in to its markers.
+// consumed, so it never also reaches the map as a press; a tap on a cluster zooms in to its markers. A marker whose
+// `icon` loads later is redrawn in place (`iconLoaded`), without rebuilding the collection.
 package uz.softwhere.exactyandexmapkit
 
 import android.graphics.PointF
@@ -23,6 +24,7 @@ import java.lang.ref.WeakReference
 class MarkerLayer(
     private val root: MapObjectCollection,
     private val icons: MarkerIcons,
+    private val images: IconLoader,
     private val onMarker: (String) -> Unit,
     private val onCluster: (List<Point>) -> Unit,
 ) {
@@ -34,6 +36,8 @@ class MarkerLayer(
     private var plain: MapObjectCollection? = null
     private val selection: MapObjectCollection = root.addCollection().also { it.zIndex = SELECTED_Z }
     private var specs: Map<String, MarkerSpec> = emptyMap()
+    private val placed = HashMap<String, PlacemarkMapObject>()
+    private var styled = false
     private var radius = MapProps.DEFAULT_CLUSTER_RADIUS
     private var minZoom = MapProps.DEFAULT_CLUSTER_MIN_ZOOM
     private var night = false
@@ -51,7 +55,8 @@ class MarkerLayer(
     }
 
     private val clusterListener = ClusterListener { cluster: Cluster ->
-        cluster.appearance.setIcon(ImageProvider.fromBitmap(icons.cluster(cluster.size, clusterColor(cluster))))
+        val icon = if (styled) icons.styledCluster(cluster.size, anyFree(cluster), night) else icons.cluster(cluster.size, clusterColor(cluster))
+        cluster.appearance.setIcon(ImageProvider.fromBitmap(icon))
         cluster.addClusterTapListener(WeakReference(clusterTap))
     }
 
@@ -65,6 +70,7 @@ class MarkerLayer(
     /** Rebuilds the placemarks: called only when `markers`, `markersVersion`, clustering or night changed. */
     fun set(markers: List<MarkerSpec>, clustering: Boolean, clusterRadius: Double, clusterMinZoom: Int, nightMode: Boolean) {
         specs = markers.associateBy { it.id }
+        styled = markers.any { it.styled }
         radius = clusterRadius
         minZoom = clusterMinZoom
         night = nightMode
@@ -85,8 +91,9 @@ class MarkerLayer(
         target.addTapListener(WeakReference(tapListener))
         val style = IconStyle().setAnchor(PointF(0.5f, 0.5f))
         for (spec in markers) {
-            val placemark = place(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, false, night)), style)
+            val placemark = place(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, false, night, images.get(spec.icon))), style)
             placemark.userData = spec.id
+            placed[spec.id] = placemark
         }
         clustered?.clusterPlacemarks(radius, minZoom)
         select(selectedId, force = true)
@@ -100,8 +107,20 @@ class MarkerLayer(
         val spec = specs[id] ?: return
         val hasLabel = spec.label.isNotEmpty()
         val style = IconStyle().setAnchor(PointF(0.5f, icons.anchorY(true, hasLabel))).setZIndex(SELECTED_Z)
-        val placemark = selection.addPlacemark(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, true, night)), style)
+        val placemark = selection.addPlacemark(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, true, night, images.get(spec.icon))), style)
         placemark.userData = spec.id
+    }
+
+    /** `src` finished loading: redraws the markers that use it. */
+    fun iconLoaded(src: String) {
+        val image = images.get(src) ?: return
+        val style = IconStyle().setAnchor(PointF(0.5f, 0.5f))
+        for (spec in specs.values) {
+            if (spec.icon != src) continue
+            val placemark = placed[spec.id] ?: continue
+            if (placemark.isValid) placemark.setIcon(ImageProvider.fromBitmap(icons.marker(spec, false, night, image)), style)
+        }
+        if (specs[selectedId]?.icon == src) select(selectedId, force = true)
     }
 
     fun clear() {
@@ -109,7 +128,13 @@ class MarkerLayer(
         plain?.let { root.remove(it) }
         clustered = null
         plain = null
+        placed.clear()
         selection.clear()
+    }
+
+    /** Whether any marker in the cluster is free, for the styled cluster's green dot. */
+    private fun anyFree(cluster: Cluster): Boolean = cluster.placemarks.any { p ->
+        specs[p.userData as? String]?.let { Tokens.statusClass(it.status) == "free" } == true
     }
 
     /** The ring colour of the kind most of the cluster's markers share. */

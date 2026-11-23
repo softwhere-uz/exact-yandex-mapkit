@@ -1,16 +1,26 @@
 {
   "kind": "interface",
   "name": "exact-yandex-mapkit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "substitute": "implementation",
   "shapes": {
     "YandexMarkerPress": {
       "id": "string"
     },
+    "YandexBadgePress": {
+      "id": "string"
+    },
+    "YandexBounds": {
+      "n": "number",
+      "s": "number",
+      "e": "number",
+      "w": "number"
+    },
     "YandexCamera": {
       "lat": "number",
       "lng": "number",
-      "zoom": "number"
+      "zoom": "number",
+      "bounds": "YandexBounds"
     },
     "YandexPoint": {
       "lat": "number",
@@ -39,11 +49,15 @@
         "night": "option<bool>",
         "polyline": "option<string>",
         "polylineColor": "option<string>",
+        "polylineDash": "option<bool>",
+        "polylineWidth": "option<number>",
+        "badges": "option<string>",
         "fitKey": "option<string>",
         "fitPadding": "option<number>"
       },
       "events": [
         { "event": "markerPress", "args": ["YandexMarkerPress"] },
+        { "event": "badgePress", "args": ["YandexBadgePress"] },
         { "event": "cameraChange", "args": ["YandexCamera"] },
         { "event": "mapPress", "args": ["YandexPoint"] }
       ]

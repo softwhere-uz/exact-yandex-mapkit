@@ -1,8 +1,11 @@
 // YandexMapDemo: `yandex-map` from exact-yandex-mapkit. Thirty-two stations around
 // Tashkent, clustered when zoomed out, a route polyline the camera fits to, and a
-// selection that a tap on a marker or the list below sets. The map draws on Android;
-// the web shows the package's static box in its place.
-use YandexMarkerPress, YandexCamera, YandexPoint from "exact-yandex-mapkit"
+// selection that a tap on a marker, a badge or the list below sets. Markers use 0.3's
+// look (a ring style per power tier, a status glyph, two logo pins) or 0.2's classic
+// one; six stations carry arrival badges; the route can be drawn as an estimate
+// (grey, thin, dashed). The map draws on Android and iOS; the web shows the package's
+// static box in its place.
+use YandexMarkerPress, YandexBadgePress, YandexCamera, YandexBounds, YandexPoint from "exact-yandex-mapkit"
 
 shape MapConfig
   apiKey: string
@@ -14,9 +17,12 @@ shape StationName
 
 shape Stations
   json: string
+  classicJson: string
+  badgesJson: string
   names: StationName[]
 
 fn cameraText(lat: number, lng: number, zoom: number): string = `${lat.toFixed(4)}, ${lng.toFixed(4)} at zoom ${zoom.toFixed(1)}`
+fn boundsText(b: YandexBounds): string = `N ${b.n.toFixed(3)} S ${b.s.toFixed(3)} E ${b.e.toFixed(3)} W ${b.w.toFixed(3)}`
 
 routes nav
   home "/"
@@ -29,16 +35,25 @@ component YandexMapDemo
   state showRoute = true
   state night = false
   state fits = 1
+  state classic = false
+  state showBadges = true
+  state estimated = false
   state camera = ""
+  state bounds = ""
   state lastPress = ""
+  state lastBadge = ""
   derive selectedLabel = stations.names.filter(s => s.id == selected).map(s => s.label).join("")
 
   action pick(p: YandexMarkerPress)
     selected = p.id
   action choose(id: string)
     selected = id
+  action badge(p: YandexBadgePress)
+    selected = p.id
+    lastBadge = p.id
   action moved(c: YandexCamera)
     camera = cameraText(c.lat, c.lng, c.zoom)
+    bounds = boundsText(c.bounds)
   action pressed(p: YandexPoint)
     selected = ""
     lastPress = `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`
@@ -49,6 +64,12 @@ component YandexMapDemo
     fits = fits + 1
   action toggleNight
     night = not night
+  action toggleClassic
+    classic = not classic
+  action toggleBadges
+    showBadges = not showBadges
+  action toggleEstimated
+    estimated = not estimated
   action fit
     fits = fits + 1
 
@@ -60,11 +81,15 @@ component YandexMapDemo
             text "Tashkent stations" role="heading" aria-level=1 flex=1
             button press=fit testId="fit"
               text "Fit"
-          yandex-map testId="map" flex=1 min-height=240 apiKey=cfg.apiKey lat=41.2995 lng=69.2401 zoomLevel=11 markers=stations.json markersVersion=1 selectedId=selected clustering=clustering clusterRadius=50 clusterMinZoom=14 night=night polyline=(showRoute ? cfg.route : "") polylineColor="#2563EB" fitKey=`fit-${fits}` fitPadding=48 aria-label="Map of charging stations in Tashkent" markerPress=pick cameraChange=moved mapPress=pressed
+          yandex-map testId="map" flex=1 min-height=240 apiKey=cfg.apiKey lat=41.2995 lng=69.2401 zoomLevel=11 markers=(classic ? stations.classicJson : stations.json) markersVersion=1 badges=(showBadges ? stations.badgesJson : "") selectedId=selected clustering=clustering clusterRadius=50 clusterMinZoom=14 night=night polyline=(showRoute ? cfg.route : "") polylineColor=(estimated ? "#7C838D" : "#2348C8") polylineDash=estimated polylineWidth=(estimated ? 3 : 5) fitKey=`fit-${fits}` fitPadding=48 aria-label="Map of charging stations in Tashkent" markerPress=pick badgePress=badge cameraChange=moved mapPress=pressed
           scroll id="panel" flex-shrink=0 max-height="40%" padding=16
             column gap=8
               text (selected == "" ? "No station selected" : `Selected: ${selectedLabel}`) testId="selected" aria-live="polite" font="-exact-headline"
               text (camera == "" ? "Camera: not moved yet" : `Camera: ${camera}`) testId="camera" font="-exact-footnote" color="-exact-secondary-label"
+              if bounds != ""
+                text `Visible: ${bounds}` testId="bounds" font="-exact-footnote" color="-exact-secondary-label"
+              if lastBadge != ""
+                text `Badge pressed: ${lastBadge}` testId="last-badge" font="-exact-footnote" color="-exact-secondary-label"
               if lastPress != ""
                 text `Map pressed at ${lastPress}` testId="last-press" font="-exact-footnote" color="-exact-secondary-label"
               row gap=8 flex-wrap="wrap"
@@ -74,6 +99,12 @@ component YandexMapDemo
                   text (showRoute ? "Hide route" : "Show route")
                 button press=toggleNight buttonStyle="bordered" testId="night"
                   text (night ? "Day map" : "Night map")
+                button press=toggleClassic buttonStyle="bordered" testId="classic"
+                  text (classic ? "0.3 markers" : "Classic markers")
+                button press=toggleBadges buttonStyle="bordered" testId="badges"
+                  text (showBadges ? "Hide badges" : "Show badges")
+                button press=toggleEstimated buttonStyle="bordered" testId="estimated"
+                  text (estimated ? "Surveyed route" : "Estimated route")
               row gap=8 flex-wrap="wrap"
                 for s in stations.names.slice(0, 4) key=s.id
                   button press=choose(s.id) buttonStyle="bordered" testId=`pick-${s.id}`

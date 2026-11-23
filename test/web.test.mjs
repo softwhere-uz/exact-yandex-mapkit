@@ -57,6 +57,12 @@ check("the app's aria-label wins", box.getAttribute('aria-label') === 'Stations'
 view.setProps({ markers: JSON.stringify([{ id: 'x' }]), night: false });
 check('one marker is singular, and night clears', detail.textContent === '1 marker. The map draws on Android and iOS.' && !box.classList.contains('night'), detail.textContent);
 
+const badges = JSON.stringify([{ id: 'b1', lat: 41.3, lng: 69.2, text: '62%', tone: 'free' }, { id: 'b2', text: '18%' }, { text: 'no id' }]);
+view.setProps({ markers, badges, polyline: 'abc', polylineDash: 'true' });
+check('it counts badges with an id and names an estimated route', detail.textContent === '2 markers, 2 badges and an estimated route. The map draws on Android and iOS.', detail.textContent);
+view.setProps({ markers: '[]', badges: JSON.stringify([{ id: 'b1' }]) });
+check('one badge is singular', detail.textContent === '0 markers and 1 badge. The map draws on Android and iOS.', detail.textContent);
+
 view.destroy();
 check('destroy removes the box', element.children.length === 0, element.children.length);
 
@@ -67,6 +73,25 @@ for (const platform of ['android', 'apple', 'web']) {
   check(`${platform} implements ${iface.name}@^${iface.version.split('.').slice(0, 2).join('.')}`, impl.implements === `${iface.name}@^${iface.version.split('.').slice(0, 2).join('.')}`, impl.implements);
   check(`${platform} serves the declared views`, JSON.stringify(impl.views) === JSON.stringify(Object.keys(iface.views)), impl.views);
 }
+const view0 = iface.views['yandex-map'];
+for (const prop of ['badges', 'polylineDash', 'polylineWidth']) check(`the interface declares ${prop}`, prop in view0.props, Object.keys(view0.props));
+check('the interface declares badgePress', view0.events.some((e) => e.event === 'badgePress' && e.args[0] === 'YandexBadgePress'), view0.events);
+check("cameraChange's YandexCamera carries bounds {n, s, e, w}", iface.shapes.YandexCamera.bounds === 'YandexBounds' &&
+  JSON.stringify(Object.keys(iface.shapes.YandexBounds)) === '["n","s","e","w"]', iface.shapes);
+
+// The 0.3 look is one table on both platforms: android/Tokens.kt and apple/…/Tokens.swift name the same colours,
+// status aliases, ring styles and glyphs.
+const kotlin = readFileSync(resolve(here, '../android/Tokens.kt'), 'utf8');
+const swift = readFileSync(resolve(here, '../apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/Tokens.swift'), 'utf8');
+const camel = (snake) => snake.toLowerCase().replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+const kColours = Object.fromEntries([...kotlin.matchAll(/const val (\w+) = (0x[0-9A-F]{8})\.toInt\(\)/g)].map(([, k, v]) => [camel(k), v]));
+const sColours = Object.fromEntries([...swift.matchAll(/static let (\w+): ARGB = (0x[0-9A-F]{8})/g)].map(([, k, v]) => [k, v]));
+check('Kotlin and Swift draw the same colours', Object.keys(kColours).length >= 9 && JSON.stringify(kColours, Object.keys(kColours).sort()) === JSON.stringify(sColours, Object.keys(kColours).sort()), { kColours, sColours });
+const pairs = (text) => [...text.matchAll(/"(\w+)"\s*(?:to|:)\s*"(\w+)"/g)].map(([, a, b]) => `${a}=${b}`).sort().join(',');
+check('Kotlin and Swift read the same status names', pairs(kotlin) !== '' && pairs(kotlin) === pairs(swift), [pairs(kotlin), pairs(swift)]);
+const sets = (text) => [...text.matchAll(/(?:setOf|Set<String> = \[)\(?([^)\]]+)/g)].map(([, list]) => list.replace(/\s/g, '')).join('|');
+check('Kotlin and Swift know the same ring styles and glyphs', sets(kotlin) === sets(swift) && sets(kotlin).includes('"halo"') && sets(kotlin).includes('"dashed"'), [sets(kotlin), sets(swift)]);
+
 const android = JSON.parse(readFileSync(resolve(here, '../android/exact.json'), 'utf8'));
 check('the Maven coordinate is pinned', android.maven.every((m) => /^[\w.-]+:[\w.-]+:\d[\w.-]*$/.test(m) && !/[+\[\]]|SNAPSHOT/.test(m)), android.maven);
 

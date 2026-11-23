@@ -23,15 +23,15 @@ build:
           bun tools/pack-package.mjs
           bun exact.mjs feedback never
     - run:
-        name: Serve the ExactYandexMapKitIOS Swift package locally
-        command: sh ../apple/local-spm-mirror.sh
-    - run:
         name: Build for the simulator
         command: |
           set -eu
           bun "$EXACT/scripts/exact.mjs" setup --check --platform ios
+          # The Swift package is published (github.com/softwhere-uz/exact-yandex-mapkit-ios), so SwiftPM fetches it from
+          # GitHub; the lock must match the committed Package.resolved.
           bun exact.mjs lock
           cat Package.resolved
+          git diff --exit-code -- Package.resolved || echo "Package.resolved changed on the worker: commit the version above"
           bun exact.mjs ios --release --no-install --json > artifact.json
           cat artifact.json
           app=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("artifact.json", "utf8")).path)')

@@ -4,10 +4,12 @@
 //   person's pan is not undone by an unrelated update. The first values place the camera without animation.
 // - `fitKey`: each new non-empty value fits the camera to the route polyline, or to the markers when there is no
 //   polyline, inset by `fitPadding` dp. A fit asked before the view has a size runs once it has one.
-// - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed.
+// - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed; badges only when
+//   `badges` or night mode changed.
+// - The route is solid, or dashed with `polylineDash` (an estimated line), `polylineWidth` dp wide.
 // - Events are Exact's declared-event messages: `{"exact:event": name, "args": [payload]}`. `cameraChange` comes
-//   when the camera comes to rest, whoever moved it; `markerPress` for a tap on a marker; `mapPress` for a tap on
-//   the map away from any marker.
+//   when the camera comes to rest, whoever moved it, with the visible region's `bounds`; `markerPress` for a tap on
+//   a marker; `badgePress` for a tap on a badge; `mapPress` for a tap on the map away from either.
 package uz.softwhere.exactyandexmapkit
 
 import android.Manifest
@@ -47,8 +49,10 @@ class OneYandexMap(
         const val FIT_SECONDS = 0.5f
         const val DEFAULT_ZOOM = 12f
         const val MAX_FIT_ZOOM = 17f
-        const val POLYLINE_DP = 5f
         const val DEFAULT_ROUTE_COLOR = 0xFF2563EB.toInt()
+        /** A dashed route's dash and gap, as multiples of its width. */
+        const val DASH = 2.4f
+        const val GAP = 1.6f
     }
 
     private val density = context.resources.displayMetrics.density
@@ -64,7 +68,9 @@ class OneYandexMap(
 
     private val map: YandexMap get() = view.mapWindow.map
     private val icons = MarkerIcons(density)
-    private val markers = MarkerLayer(map.mapObjects, icons, ::markerTapped, ::clusterTapped)
+    private val images: IconLoader = IconLoader((MarkerIcons.ICON_DP * density).toInt(), log, ::iconLoaded)
+    private val markers: MarkerLayer = MarkerLayer(map.mapObjects, icons, images, ::markerTapped, ::clusterTapped)
+    private val badges: BadgeLayer = BadgeLayer(map.mapObjects, icons, ::badgeTapped)
     private var route: PolylineMapObject? = null
     private var routePoints: List<Point> = emptyList()
     private var userLayer: UserLocationLayer? = null
@@ -74,7 +80,7 @@ class OneYandexMap(
 
     private val cameraListener = CameraListener { _: YandexMap, position: CameraPosition, _: CameraUpdateReason, finished: Boolean ->
         if (finished) send("cameraChange", JSONObject().put("lat", round(position.target.latitude, 6))
-            .put("lng", round(position.target.longitude, 6)).put("zoom", round(position.zoom.toDouble(), 3)))
+            .put("lng", round(position.target.longitude, 6)).put("zoom", round(position.zoom.toDouble(), 3)).put("bounds", bounds()))
     }
 
     private val inputListener = object : InputListener {
@@ -103,7 +109,9 @@ class OneYandexMap(
             markers.set(next.markers(), next.clustering, next.clusterRadius, next.clusterMinZoom, next.night)
         }
         markers.select(next.selectedId)
-        if (first || prev?.polyline != next.polyline || prev.polylineColor != next.polylineColor) drawRoute(next)
+        if (first || prev?.badgesJson != next.badgesJson || prev.night != next.night) badges.set(next.badges(), next.night)
+        if (first || prev?.polyline != next.polyline || prev.polylineColor != next.polylineColor ||
+            prev.polylineDash != next.polylineDash || prev.polylineWidth != next.polylineWidth) drawRoute(next)
         if (first || prev?.showUser != next.showUser) applyUser(next.showUser)
         if (next.fitKey.isNotEmpty() && next.fitKey != prev?.fitKey) { pendingFit = true; fit() }
         if (next.label.isNotEmpty()) view.contentDescription = next.label
@@ -127,6 +135,8 @@ class OneYandexMap(
     fun destroy() {
         stop()
         markers.clear()
+        badges.clear()
+        images.close()
         userLayer?.isVisible = false
     }
 
@@ -152,9 +162,12 @@ class OneYandexMap(
         val line = route ?: map.mapObjects.addPolyline().also { route = it }
         line.geometry = Polyline(routePoints)
         line.setStrokeColor(runCatching { Color.parseColor(next.polylineColor) }.getOrDefault(DEFAULT_ROUTE_COLOR))
-        line.strokeWidth = POLYLINE_DP
+        line.strokeWidth = next.polylineWidth
         line.outlineColor = Color.WHITE
         line.outlineWidth = 1.5f
+        // 0 is MapKit's solid line: set both every time, so a line that was dashed does not stay dashed.
+        line.dashLength = if (next.polylineDash) next.polylineWidth * DASH else 0f
+        line.gapLength = if (next.polylineDash) next.polylineWidth * GAP else 0f
         line.zIndex = 10f
     }
 
@@ -211,6 +224,21 @@ class OneYandexMap(
             else map.cameraPosition(Geometry.fromBoundingBox(box))
         val zoom = maxOf(fitted.zoom, current.zoom + 1f).coerceAtMost(MAX_FIT_ZOOM + 2f)
         map.move(CameraPosition(fitted.target, zoom, current.azimuth, current.tilt), Animation(Animation.Type.SMOOTH, FIT_SECONDS), null)
+    }
+
+    private fun iconLoaded(src: String) = markers.iconLoaded(src)
+
+    private fun badgeTapped(badgeId: String) {
+        log("map $id: badgePress $badgeId")
+        send("badgePress", JSONObject().put("id", badgeId))
+    }
+
+    /** The visible region's bounding box, `{n, s, e, w}` in degrees. */
+    private fun bounds(): JSONObject {
+        val r = map.visibleRegion
+        val corners = listOf(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight)
+        return JSONObject().put("n", round(corners.maxOf { it.latitude }, 6)).put("s", round(corners.minOf { it.latitude }, 6))
+            .put("e", round(corners.maxOf { it.longitude }, 6)).put("w", round(corners.minOf { it.longitude }, 6))
     }
 
     private fun send(event: String, payload: JSONObject) =

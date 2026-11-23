@@ -11,7 +11,7 @@ public final class YandexMap {
 
     /// - Parameters:
     ///   - emit: told each event, by its declared name, with its one payload (`markerPress {id}`,
-    ///     `cameraChange {lat, lng, zoom}`, `mapPress {lat, lng}`).
+    ///     `badgePress {id}`, `cameraChange {lat, lng, zoom, bounds {n, s, e, w}}`, `mapPress {lat, lng}`).
     ///   - log: a line for the app's log.
     public init(id: String, emit: @escaping (String, [String: Any]) -> Void, log: @escaping (String) -> Void) {
         map = OneYandexMap(id: id, emit: emit, log: log)

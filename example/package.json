@@ -6,7 +6,7 @@
     "start": "bun exact.mjs serve dist"
   },
   "dependencies": {
-    "exact-yandex-mapkit": "file:vendor/exact-yandex-mapkit-0.2.0.tgz"
+    "exact-yandex-mapkit": "file:vendor/exact-yandex-mapkit-0.3.0.tgz"
   },
   "devDependencies": {
     "eas-cli": "27.11.0",

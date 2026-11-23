@@ -1,17 +1,32 @@
 // exact-yandex-mapkit on Android: marker and cluster icons drawn in code, so a package needs no image assets.
 //
-// A marker is a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour
-// (`status`) at the lower right; the selected marker is larger and carries its `label` underneath. A cluster is a
-// disc in the ring colour of its most common kind with its count. Bitmaps are cached by what they show, so a
-// thousand markers of four kinds and three statuses make twelve bitmaps.
+// Two marker looks (Props.kt says which a marker gets):
+// - 0.2's: a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour (`status`)
+//   at the lower right. A cluster is a disc in the ring colour of its most common kind with its count.
+// - 0.3's (Tokens.kt): a paper disc inside a neutral ink ring whose style says the power (`thin`, `thick`, `halo`,
+//   `split`), with a centre glyph in the status's colour whose shape repeats the status (`fill`, `ring`, `bar`,
+//   `dashed`). With an icon, the icon fills the ring and the glyph moves to the lower right. A cluster is a paper disc
+//   with an ink ring and its count, plus a green dot when any of its markers is free.
+// Either way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
+// and a border in its tone's colour, and a pointer, drawn above its point so it clears a marker there.
+//
+// Bitmaps are cached by what they show, so a thousand markers of four ring styles and four statuses make sixteen.
 package uz.softwhere.exactyandexmapkit
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.LruCache
+import kotlin.math.PI
+import kotlin.math.max
 
 class MarkerIcons(private val density: Float) {
     companion object {
@@ -22,6 +37,29 @@ class MarkerIcons(private val density: Float) {
         private const val DOT_FRACTION = 0.34f
         private const val LABEL_SP = 12f
         private const val LABEL_MAX = 28
+
+        // 0.3's look, as fractions of the disc's diameter (thin ring 1.8 dp and thick 3.9 dp on a 30 dp marker).
+        private const val THIN = 0.06f
+        private const val THICK = 0.13f
+        private const val HALO = 0.05f
+        private const val HALO_GAP = 0.05f
+        private const val HALO_ALPHA = 0.55f
+        private const val GLYPH = 0.42f
+        private const val DASHES = 8
+
+        // Badges, in dp and sp.
+        private const val BADGE_SP = 12f
+        private const val BADGE_H_DP = 22f
+        private const val BADGE_PAD_DP = 8f
+        private const val BADGE_DOT_DP = 6f
+        private const val BADGE_BORDER_DP = 1.5f
+        private const val BADGE_POINTER_DP = 5f
+
+        /** The empty space under a badge's pointer, so a badge on a marker's point sits just above the marker. */
+        private const val BADGE_GAP_DP = MARKER_DP / 2f + 1f
+
+        /** The side an icon is decoded to: the selected marker's disc. */
+        const val ICON_DP = SELECTED_DP
 
         /** Ring colours for common kinds; any `#rrggbb` kind is used as written, any other string gets a stable
          * colour from [PALETTE]. */
@@ -55,15 +93,37 @@ class MarkerIcons(private val density: Float) {
         }
     }
 
-    private val cache = LruCache<String, Bitmap>(64)
+    private val cache = LruCache<String, Bitmap>(96)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
-    /** The marker's bitmap; its anchor is the disc's centre, which [anchorY] gives as a fraction of the height. */
-    fun marker(spec: MarkerSpec, selected: Boolean, night: Boolean): Bitmap {
+    /** The marker's bitmap; its anchor is the disc's centre, which [anchorY] gives as a fraction of the height.
+     * `icon` is the marker's decoded icon, or null while it loads (or when it has none). */
+    fun marker(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap? = null): Bitmap {
         val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        if (spec.styled) {
+            val ring = Tokens.ring(spec.ring)
+            val glyph = Tokens.glyph(spec.glyph, spec.status)
+            val tone = Tokens.tone(spec.status)
+            val key = "s|$ring|$glyph|$tone|$selected|$night|$label|${if (icon != null) spec.icon else ""}"
+            return cache.get(key) ?: drawStyled(ring, glyph, tone, selected, night, label, icon).also { cache.put(key, it) }
+        }
         val key = "m|${kindColor(spec.kind)}|${statusColor(spec.status)}|$selected|$night|$label"
         return cache.get(key) ?: drawMarker(kindColor(spec.kind), statusColor(spec.status), selected, night, label).also { cache.put(key, it) }
+    }
+
+    /** A 0.3 cluster: paper, an ink ring and the count, with a green dot when any marker in it is free. */
+    fun styledCluster(count: Int, anyFree: Boolean, night: Boolean): Bitmap {
+        val key = "sc|$count|$anyFree|$night"
+        return cache.get(key) ?: drawStyledCluster(count, anyFree, night).also { cache.put(key, it) }
+    }
+
+    /** A badge's bitmap; its anchor is the bottom centre (0.5, 1), its point. */
+    fun badge(text: String, tone: String, night: Boolean): Bitmap {
+        val color = Tokens.tone(tone)
+        val key = "b|$text|$color|$night"
+        return cache.get(key) ?: drawBadge(text, color, night).also { cache.put(key, it) }
     }
 
     /** Where the disc's centre sits in [marker]'s bitmap, as a fraction of its height. */
@@ -104,16 +164,7 @@ class MarkerIcons(private val density: Float) {
             fill.color = status
             canvas.drawCircle(dx.coerceAtMost(width - dotR - 1), dy.coerceAtMost(disc - dotR - 1), dotR, fill)
         }
-        if (label.isNotEmpty()) {
-            val baseline = disc + LABEL_SP * density * 1.2f
-            text.style = Paint.Style.STROKE
-            text.strokeWidth = 3 * density
-            text.color = if (night) 0xFF111827.toInt() else Color.WHITE
-            canvas.drawText(label, cx, baseline, text)
-            text.style = Paint.Style.FILL
-            text.color = if (night) Color.WHITE else 0xFF111827.toInt()
-            canvas.drawText(label, cx, baseline, text)
-        }
+        if (label.isNotEmpty()) drawLabel(canvas, label, cx, disc, night)
         return bitmap
     }
 
@@ -133,4 +184,194 @@ class MarkerIcons(private val density: Float) {
         canvas.drawText(label, c, c - (text.descent() + text.ascent()) / 2f, text)
         return bitmap
     }
+
+    private fun drawStyled(ring: String, glyph: String, tone: Int, selected: Boolean, night: Boolean, label: String, icon: Bitmap?): Bitmap {
+        val disc = (if (selected) SELECTED_DP else MARKER_DP) * density
+        text.textSize = LABEL_SP * density
+        val labelWidth = if (label.isEmpty()) 0f else text.measureText(label) + 12 * density
+        val width = maxOf(disc, labelWidth).toInt().coerceAtLeast(1)
+        val height = (disc + if (label.isEmpty()) 0f else labelHeight()).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cx = width / 2f
+        val cy = disc / 2f
+        val r = disc / 2f - density
+        val ink = Tokens.ink(night)
+        val paper = Tokens.paper(night)
+        fill.color = paper
+        canvas.drawCircle(cx, cy, r, fill)
+        val inner = drawRing(canvas, ring, cx, cy, r, disc, ink)
+        if (icon != null) {
+            drawIcon(canvas, icon, cx, cy, inner - density * 0.5f)
+            val g = r * 0.34f
+            val gx = cx + r * 0.62f
+            val gy = cy + r * 0.62f
+            fill.color = paper
+            canvas.drawCircle(gx, gy, g + density * 1.5f, fill)
+            drawGlyph(canvas, glyph, gx, gy, g, tone)
+        } else {
+            drawGlyph(canvas, glyph, cx, cy, r * GLYPH, tone)
+        }
+        if (label.isNotEmpty()) drawLabel(canvas, label, cx, disc, night)
+        return bitmap
+    }
+
+    /** Draws the ink ring of style `ring` inside radius `r`; returns the radius left inside it. */
+    private fun drawRing(canvas: Canvas, ring: String, cx: Float, cy: Float, r: Float, disc: Float, ink: Int): Float {
+        stroke.pathEffect = null
+        stroke.strokeCap = Paint.Cap.BUTT
+        stroke.color = ink
+        val thin = disc * THIN
+        val thick = disc * THICK
+        when (ring) {
+            "thick" -> { circleStroke(canvas, cx, cy, r, thick); return r - thick }
+            "halo" -> {
+                val halo = disc * HALO
+                stroke.color = withAlpha(ink, HALO_ALPHA)
+                circleStroke(canvas, cx, cy, r, halo)
+                stroke.color = ink
+                val outer = r - halo - disc * HALO_GAP
+                circleStroke(canvas, cx, cy, outer, thick)
+                return outer - thick
+            }
+            "split" -> {
+                // Left half thin, right half thick: AC and DC on one site.
+                stroke.strokeWidth = thin
+                val t = RectF(cx - r + thin / 2, cy - r + thin / 2, cx + r - thin / 2, cy + r - thin / 2)
+                canvas.drawArc(t, 90f, 180f, false, stroke)
+                stroke.strokeWidth = thick
+                val k = RectF(cx - r + thick / 2, cy - r + thick / 2, cx + r - thick / 2, cy + r - thick / 2)
+                canvas.drawArc(k, -90f, 180f, false, stroke)
+                return r - thick
+            }
+            else -> { circleStroke(canvas, cx, cy, r, thin); return r - thin }
+        }
+    }
+
+    /** A ring of width `w` whose outer edge is radius `outer`. */
+    private fun circleStroke(canvas: Canvas, cx: Float, cy: Float, outer: Float, w: Float) {
+        stroke.strokeWidth = w
+        canvas.drawCircle(cx, cy, outer - w / 2f, stroke)
+    }
+
+    /** The status glyph of radius `g` in `tone`: a filled disc, a thick ring, a ring with a bar, or a dashed ring. */
+    private fun drawGlyph(canvas: Canvas, glyph: String, cx: Float, cy: Float, g: Float, tone: Int) {
+        stroke.color = tone
+        stroke.pathEffect = null
+        stroke.strokeCap = Paint.Cap.BUTT
+        when (glyph) {
+            "ring" -> circleStroke(canvas, cx, cy, g, g * 0.55f)
+            "bar" -> {
+                val w = g * 0.32f
+                circleStroke(canvas, cx, cy, g, w)
+                val d = (g - w / 2f) * 0.7071f
+                stroke.strokeWidth = w
+                canvas.drawLine(cx - d, cy + d, cx + d, cy - d, stroke)
+            }
+            "dashed" -> {
+                val w = g * 0.32f
+                val radius = g - w / 2f
+                val dash = (2 * PI * radius).toFloat() / (DASHES * 2)
+                stroke.pathEffect = DashPathEffect(floatArrayOf(dash, dash), 0f)
+                stroke.strokeWidth = w
+                canvas.drawCircle(cx, cy, radius, stroke)
+                stroke.pathEffect = null
+            }
+            else -> { fill.color = tone; canvas.drawCircle(cx, cy, g, fill) }
+        }
+    }
+
+    /** `icon` scaled to cover a circle of radius `radius`, clipped to it. */
+    private fun drawIcon(canvas: Canvas, icon: Bitmap, cx: Float, cy: Float, radius: Float) {
+        if (radius <= 0f || icon.width <= 0 || icon.height <= 0) return
+        val scale = (radius * 2f) / minOf(icon.width, icon.height)
+        val shader = BitmapShader(icon, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        shader.setLocalMatrix(Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(cx - icon.width * scale / 2f, cy - icon.height * scale / 2f)
+        })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader }
+        canvas.drawCircle(cx, cy, radius, paint)
+    }
+
+    private fun drawLabel(canvas: Canvas, label: String, cx: Float, disc: Float, night: Boolean) {
+        val baseline = disc + LABEL_SP * density * 1.2f
+        text.textSize = LABEL_SP * density
+        text.style = Paint.Style.STROKE
+        text.strokeWidth = 3 * density
+        text.color = if (night) 0xFF111827.toInt() else Color.WHITE
+        canvas.drawText(label, cx, baseline, text)
+        text.style = Paint.Style.FILL
+        text.color = if (night) Color.WHITE else 0xFF111827.toInt()
+        canvas.drawText(label, cx, baseline, text)
+    }
+
+    private fun drawStyledCluster(count: Int, anyFree: Boolean, night: Boolean): Bitmap {
+        val label = if (count > 999) "999+" else count.toString()
+        val side = (CLUSTER_DP * density * if (label.length > 2) 1.2f else 1f).toInt()
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = side / 2f
+        val r = c - density
+        fill.color = Tokens.paper(night)
+        canvas.drawCircle(c, c, r, fill)
+        stroke.pathEffect = null
+        stroke.color = Tokens.ink(night)
+        circleStroke(canvas, c, c, r, 2.5f * density)
+        text.style = Paint.Style.FILL
+        text.color = Tokens.ink(night)
+        text.textSize = 13 * density
+        canvas.drawText(label, c, c - (text.descent() + text.ascent()) / 2f, text)
+        if (anyFree) {
+            val dot = 4.5f * density
+            val dx = c + r * 0.68f
+            val dy = c - r * 0.68f
+            fill.color = Tokens.paper(night)
+            canvas.drawCircle(dx.coerceAtMost(side - dot - 1), dy.coerceAtLeast(dot + 1), dot + 1.5f * density, fill)
+            fill.color = Tokens.FREE
+            canvas.drawCircle(dx.coerceAtMost(side - dot - 1), dy.coerceAtLeast(dot + 1), dot, fill)
+        }
+        return bitmap
+    }
+
+    private fun drawBadge(label: String, tone: Int, night: Boolean): Bitmap {
+        text.style = Paint.Style.FILL
+        text.textSize = BADGE_SP * density
+        val pad = BADGE_PAD_DP * density
+        val dot = BADGE_DOT_DP * density
+        val gap = 4 * density
+        val h = BADGE_H_DP * density
+        val border = BADGE_BORDER_DP * density
+        val pointer = BADGE_POINTER_DP * density
+        val w = max(h, pad + dot + gap + text.measureText(label) + pad)
+        val width = (w + 2 * border).toInt() + 1
+        val height = (h + 2 * border + pointer + BADGE_GAP_DP * density).toInt() + 1
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cx = width / 2f
+        val pill = RectF(border, border, border + w, border + h)
+        // The pointer first, so the pill's border runs across its base.
+        fill.color = tone
+        canvas.drawPath(Path().apply {
+            moveTo(cx - pointer, pill.bottom - border)
+            lineTo(cx + pointer, pill.bottom - border)
+            lineTo(cx, pill.bottom + pointer)
+            close()
+        }, fill)
+        fill.color = Tokens.paper(night)
+        canvas.drawRoundRect(pill, h / 2f, h / 2f, fill)
+        stroke.pathEffect = null
+        stroke.color = tone
+        stroke.strokeWidth = border
+        canvas.drawRoundRect(pill, h / 2f, h / 2f, stroke)
+        fill.color = tone
+        canvas.drawCircle(pill.left + pad + dot / 2f, pill.centerY(), dot / 2f, fill)
+        text.color = Tokens.ink(night)
+        text.textAlign = Paint.Align.LEFT
+        canvas.drawText(label, pill.left + pad + dot + gap, pill.centerY() - (text.descent() + text.ascent()) / 2f, text)
+        text.textAlign = Paint.Align.CENTER
+        return bitmap
+    }
+
+    private fun withAlpha(color: Int, alpha: Float): Int = (color and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
 }

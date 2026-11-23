@@ -14,3 +14,17 @@ test "the route and clustering toggle"
   expect state fits == 2
   tap "clustering"
   expect text "clustering" == "Clustering off"
+
+test "the marker look, badges and the estimated route toggle"
+  clock data
+  expect text "classic" == "Classic markers"
+  tap "classic"
+  expect state classic == true
+  expect text "classic" == "0.3 markers"
+  expect text "badges" == "Hide badges"
+  tap "badges"
+  expect state showBadges == false
+  expect text "estimated" == "Estimated route"
+  tap "estimated"
+  expect state estimated == true
+  expect text "estimated" == "Surveyed route"

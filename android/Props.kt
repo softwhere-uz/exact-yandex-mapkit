@@ -2,16 +2,36 @@
 //
 // Exact hands a package view its props as a JSONObject whose values may be strings, numbers or bools (a Contract
 // number can arrive as "12" or 12), so every read here is lenient: a value that does not parse is absent, never a
-// crash. `markers` is a JSON array of {id, lat, lng, kind, status, label}; an entry without an id or finite
-// coordinates is skipped.
+// crash. `markers` is a JSON array of {id, lat, lng, kind, status, label, ring, glyph, icon}; `badges` is a JSON array of
+// {id, lat, lng, text, tone}. An entry without an id or finite coordinates is skipped, as is a repeated id.
 package uz.softwhere.exactyandexmapkit
 
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One marker the app placed. `kind` picks the ring's colour, `status` the dot's, `label` is read aloud and drawn
- * under the selected marker. */
-data class MarkerSpec(val id: String, val lat: Double, val lng: Double, val kind: String, val status: String, val label: String)
+/** One marker the app placed. `label` is read aloud and drawn under the selected marker.
+ *
+ * Two looks. A marker with none of `ring`, `glyph` and `icon` keeps 0.2's: a ring in `kind`'s colour and a dot in
+ * `status`'s. A marker with any of them is drawn in 0.3's: a neutral ring whose style is `ring`
+ * (`thin|thick|halo|split`), a centre glyph whose shape is `glyph` (`fill|ring|bar|dashed`, by default the status's
+ * own) in `status`'s colour, and, with `icon` (a `data:` or `https:` image), that image inside the ring. */
+data class MarkerSpec(
+    val id: String,
+    val lat: Double,
+    val lng: Double,
+    val kind: String,
+    val status: String,
+    val label: String,
+    val ring: String = "",
+    val glyph: String = "",
+    val icon: String = "",
+) {
+    /** Drawn in 0.3's look. */
+    val styled: Boolean get() = ring.isNotEmpty() || glyph.isNotEmpty() || icon.isNotEmpty()
+}
+
+/** One text badge: a small unclustered pill above a point, its dot and border in `tone`'s colour. */
+data class BadgeSpec(val id: String, val lat: Double, val lng: Double, val text: String, val tone: String)
 
 /** Every prop of one `yandex-map`, with the defaults the README documents. */
 data class MapProps(
@@ -29,6 +49,9 @@ data class MapProps(
     val night: Boolean,
     val polyline: String,
     val polylineColor: String,
+    val polylineDash: Boolean,
+    val polylineWidth: Float,
+    val badgesJson: String,
     val fitKey: String,
     val fitPadding: Float,
     val label: String,
@@ -36,10 +59,16 @@ data class MapProps(
     /** The markers `markersJson` names, parsed on demand (only when the markers changed). */
     fun markers(): List<MarkerSpec> = parseMarkers(markersJson)
 
+    /** The badges `badgesJson` names, parsed on demand (only when they changed). */
+    fun badges(): List<BadgeSpec> = parseBadges(badgesJson)
+
     companion object {
         const val DEFAULT_CLUSTER_RADIUS = 50.0
         const val DEFAULT_CLUSTER_MIN_ZOOM = 14
         const val DEFAULT_FIT_PADDING = 48f
+        const val DEFAULT_POLYLINE_WIDTH = 5f
+        const val MAX_POLYLINE_WIDTH = 24f
+        const val BADGE_TEXT_MAX = 24
 
         fun from(props: JSONObject): MapProps = MapProps(
             apiKey = props.text("apiKey").trim(),
@@ -56,6 +85,10 @@ data class MapProps(
             night = props.flag("night") ?: false,
             polyline = props.text("polyline"),
             polylineColor = props.text("polylineColor"),
+            polylineDash = props.flag("polylineDash") ?: false,
+            polylineWidth = props.number("polylineWidth")?.toFloat()?.takeIf { it > 0f }?.coerceAtMost(MAX_POLYLINE_WIDTH)
+                ?: DEFAULT_POLYLINE_WIDTH,
+            badgesJson = props.text("badges"),
             fitKey = props.text("fitKey"),
             fitPadding = props.number("fitPadding")?.toFloat()?.coerceAtLeast(0f) ?: DEFAULT_FIT_PADDING,
             label = props.text("aria-label"),
@@ -72,7 +105,25 @@ data class MapProps(
                 val lat = o.number("lat")
                 val lng = o.number("lng")
                 if (id.isEmpty() || lat == null || lng == null || !seen.add(id)) continue
-                out += MarkerSpec(id, lat, lng, o.text("kind"), o.text("status"), o.text("label"))
+                out += MarkerSpec(id, lat, lng, o.text("kind"), o.text("status"), o.text("label"),
+                    o.text("ring").trim().lowercase(), o.text("glyph").trim().lowercase(), o.text("icon").trim())
+            }
+            return out
+        }
+
+        fun parseBadges(json: String): List<BadgeSpec> {
+            if (json.isBlank()) return emptyList()
+            val list = try { JSONArray(json) } catch (e: Exception) { return emptyList() }
+            val out = ArrayList<BadgeSpec>(list.length())
+            val seen = HashSet<String>()
+            for (i in 0 until list.length()) {
+                val o = list.optJSONObject(i) ?: continue
+                val id = o.text("id")
+                val lat = o.number("lat")
+                val lng = o.number("lng")
+                val text = o.text("text").trim().take(BADGE_TEXT_MAX)
+                if (id.isEmpty() || lat == null || lng == null || text.isEmpty() || !seen.add(id)) continue
+                out += BadgeSpec(id, lat, lng, text, o.text("tone"))
             }
             return out
         }

@@ -4,6 +4,46 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-23
+
+### Added
+
+- Markers in a new look, on Android and iOS. A marker that sets any of `ring`, `glyph` or `icon` is drawn as a
+  paper disc inside a neutral ink ring, with a centre glyph in its status's colour:
+  - `ring` is the ring's style, for power: `thin`, `thick`, `halo` (thick with an outer halo) or `split` (half thin,
+    half thick).
+  - `glyph` is the glyph's shape: `fill`, `ring`, `bar` or `dashed`. By default it follows `status`: free is a filled
+    disc, busy a thick ring, offline a ring with a bar, and unknown a dashed ring, so a colour-blind reader loses
+    nothing.
+  - The status colours are fixed, the same in day and night: free `#0A8754`, busy `#B86E00`, offline `#A8321A` and
+    unknown `#7C838D`. `night` swaps only the paper and the ink. More status names are understood (`in_use`,
+    `maintenance`, `ok`, `tight`, `short` and others); see the README.
+  - Clusters of styled markers are a paper disc with an ink ring and the count, plus a green dot when any marker in
+    the cluster is free.
+- Logo pins: a marker's `icon` is a `data:image/…;base64,…` image or an `https://` URL. The icon is drawn inside
+  the ring, and the status glyph moves to the lower right. URLs download in the background (5 s timeouts, at most
+  1 MB), and the marker is redrawn in place when its icon arrives.
+- `badges`: a JSON array of `{id, lat, lng, text, tone}`. Each badge is a small text pill above its point, never
+  clustered, with its dot and border in `tone`'s colour (a status name, `ok`/`tight`/`short`, `accent` or
+  `#rrggbb`). A badge on a marker's point sits just above the marker. Tapping a badge raises `badgePress {id}`.
+- `polylineDash`: draws the route dashed, for an estimated line. `polylineWidth` sets its width (default `5`).
+- `cameraChange` now carries `bounds {n, s, e, w}`, the visible region in degrees, so an app can keep only the
+  badges or markers in view.
+- The example shows all of it: ring styles per power tier, a data and a URL logo pin, six arrival badges, an
+  estimated route, the visible bounds, and a switch back to the classic markers.
+- `test/web.test.mjs` checks that the Kotlin and Swift colour tables, status names, ring styles and glyphs agree,
+  and that the interface declares the new props, event and shapes.
+
+### Changed
+
+- The iOS Swift package is published at
+  [github.com/softwhere-uz/exact-yandex-mapkit-ios](https://github.com/softwhere-uz/exact-yandex-mapkit-ios):
+  `0.2.0` at `ff058fd`, `0.3.0` at the revision `apple/local-spm-mirror.sh --print` reports. Apps no longer need
+  `local-spm-mirror.sh` before `bun exact.mjs lock`, and the example's EAS build no longer runs it. The script stays,
+  to reproduce a revision before it is published.
+- `YandexCamera` has a required `bounds` field, and the implementations now declare `exact-yandex-mapkit@^0.3`.
+  Markers without `ring`, `glyph` or `icon` are drawn exactly as in 0.2, so existing apps keep their look.
+
 ## [0.2.0] - 2026-11-22
 
 ### Added
@@ -41,8 +81,8 @@ All notable changes to this package are recorded here. The format follows
 
 ### Not yet
 
-- The Swift package's repository (`github.com/softwhere-uz/exact-yandex-mapkit-ios`) is not published, so an app needs
-  `local-spm-mirror.sh` before `bun exact.mjs lock`.
+- The Swift package's repository (`github.com/softwhere-uz/exact-yandex-mapkit-ios`) was not published yet, so an
+  app needed `local-spm-mirror.sh` before `bun exact.mjs lock`. (It was published later, with 0.3.0.)
 - The iOS map has run on an iOS 26 simulator (EAS build `e8eb902d`), not yet on a phone.
 - `config.ios.apiKey`: on iOS the key comes only from the `apiKey` prop, and a release build without one is not
   refused.

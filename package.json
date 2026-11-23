@@ -1,7 +1,7 @@
 {
   "name": "exact-yandex-mapkit",
-  "version": "0.2.0",
-  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, drawn marker icons, a route polyline, the user's location and camera fitting. Android and iOS; a static box on the web.",
+  "version": "0.3.0",
+  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, status-glyph markers, text badges, logo pins, a solid or dashed route polyline, the user's location and camera fitting. Android and iOS; a static box on the web.",
   "license": "MIT",
   "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
   "repository": {

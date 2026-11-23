@@ -1,6 +1,6 @@
 {
   "kind": "implementation",
-  "implements": "exact-yandex-mapkit@^0.2",
+  "implements": "exact-yandex-mapkit@^0.3",
   "platform": "apple",
   "targets": ["ios"],
   "shapes": {},
@@ -19,7 +19,7 @@
   "swiftPackages": [
     {
       "url": "https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git",
-      "exactVersion": "0.2.0",
+      "exactVersion": "0.3.0",
       "products": ["ExactYandexMapKitIOS"]
     }
   ]

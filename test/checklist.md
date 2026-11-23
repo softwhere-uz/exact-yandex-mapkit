@@ -15,9 +15,12 @@ YANDEX_MAPKIT_API_KEY=<key> ANDROID_SERIAL=<serial> bun exact.mjs android --abis
 bun exact.mjs agent android tree "screenshot .exact/map.png"
 ```
 
-1. **The map.** Yandex tiles of Tashkent, with 32 station markers on two rings:
-   rings coloured orange, blue and green (dc, ac, slow), and green, amber or red
-   status dots. The blue route runs from the TV tower to Chilonzor, and the
+1. **The map.** Yandex tiles of Tashkent, with 32 station markers on two rings,
+   in 0.3's look: ink rings thin, thick, thick with a halo, or split (ac, dc,
+   ultra, hybrid), and a centre glyph per status (green disc, amber ring, red
+   ring with a bar, grey dashed ring). Two logo pins: a blue bolt (a `data:`
+   icon) and the softwhere.uz logo (downloaded), each with its glyph at the
+   lower right. Six badges (64% to 9%) above the outer ring's first stations. The blue route runs from the TV tower to Chilonzor, and the
    camera fits to it. Without a key, the map's frame shows Yandex's key notice
    and the log has `yandex-map: no apiKey`.
 2. **Clusters.** Zoom out below 14. Nearby markers merge into numbered discs.
@@ -29,7 +32,11 @@ bun exact.mjs agent android tree "screenshot .exact/map.png"
    every marker. "Hide route" removes the line and fits to the markers. "Fit"
    fits again. "Night map" switches to MapKit's night style.
 5. **Camera.** After each pan or zoom, the "Camera:" line shows where the map
-   came to rest.
+   came to rest, and "Visible:" its bounds.
+5a. **0.3 extras.** Tap a badge: "Badge pressed: s…" and the station is selected.
+   "Estimated route" turns the route grey, thin and dashed. "Classic markers"
+   brings back 0.2's category rings and status dots. Clusters of 0.3 markers are
+   paper discs with an ink ring and a green dot when one of them is free.
 6. **Lifecycle.** Leave the app and come back, then rotate the phone. The map
    keeps drawing (MapKit's onStop and onStart).
 

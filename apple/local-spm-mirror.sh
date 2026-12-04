@@ -25,7 +25,7 @@
 set -eu
 
 SPM_URL="https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git"
-SPM_VERSION="0.3.0"
+SPM_VERSION="0.3.1"
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source_dir="$here/ExactYandexMapKitIOS"

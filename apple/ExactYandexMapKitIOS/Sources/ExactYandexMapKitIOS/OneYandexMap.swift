@@ -4,6 +4,8 @@
 //   a person's pan is not undone by an unrelated update. The first values place the camera without animation.
 // - `fitKey`: each new non-empty value fits the camera to the route polyline, or to the markers when there is no
 //   polyline, inset by `fitPadding` points. A fit asked before the view has a size runs once it has one.
+// - `logoInset` lifts Yandex's logo that many points above the map's bottom edge, for a map that runs under a bar
+//   (a floating tab bar): the logo stays in view, as Yandex's terms ask.
 // - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed; badges only when
 //   `badges` or night mode changed.
 // - The route is solid, or dashed with `polylineDash` (an estimated line), `polylineWidth` points wide.
@@ -33,6 +35,9 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
     /// A dashed route's dash and gap, as multiples of its width.
     private static let dash: Float = 2.4
     private static let gap: Float = 1.6
+    /// Yandex's logo margins at `logoInset` 0, in points (as android/OneYandexMap.kt's, in dp).
+    private static let logoSide: Float = 8
+    private static let logoFoot: Float = 8
 
     let id: String
     private let emit: (String, [String: Any]) -> Void
@@ -88,6 +93,12 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
         props = next
         let first = prev == nil
         if first || prev?.night != next.night { map.isNightModeEnabled = next.night }
+        if first || prev?.logoInset != next.logoInset {
+            // MapKit takes the logo's padding in the map window's pixels, as on Android.
+            let scale = mapView.mapWindow.scaleFactor
+            map.logo.setPaddingWith(YMKLogoPadding(horizontalPadding: UInt(Self.logoSide * scale),
+                                                   verticalPadding: UInt((Float(next.logoInset) + Self.logoFoot) * scale)))
+        }
         moveCamera(prev, next)
         if first || prev?.markersJson != next.markersJson || prev?.markersVersion != next.markersVersion ||
             prev?.clustering != next.clustering || prev?.clusterRadius != next.clusterRadius ||

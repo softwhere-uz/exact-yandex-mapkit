@@ -16,9 +16,10 @@ All notable changes to this package are recorded here. The format follows
 
 ### Added
 
-- `logoInset` (Android): lifts Yandex's logo that many dp above the map's bottom edge, for a map that runs under a
-  floating bar of the app's own, so the logo stays in view. iOS ignores it for now: there it needs a new revision of
-  the `exact-yandex-mapkit-ios` Swift package (`YMKLogo.setPaddingWith`).
+- `logoInset`: lifts Yandex's logo that many dp (Android) or points (iOS) above the map's bottom edge, for a map
+  that runs under a floating bar (the app's own on Android, UITabBar on iOS), so the logo stays in view. On iOS it
+  comes with the `exact-yandex-mapkit-ios` Swift package 0.3.1 (revision `b0ab9d7`), which `apple/exact.json` now
+  names; MapKit takes the padding in the map window's pixels on both platforms.
 
 ## [0.3.0] - 2026-11-23
 

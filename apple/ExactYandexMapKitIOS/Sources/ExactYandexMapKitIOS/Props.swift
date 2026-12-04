@@ -44,6 +44,7 @@ struct MapProps: Equatable {
     static let defaultPolylineWidth = 5.0
     static let maxPolylineWidth = 24.0
     static let badgeTextMax = 24
+    static let maxLogoInset = 400.0
 
     var apiKey = ""
     var lat: Double?
@@ -64,6 +65,8 @@ struct MapProps: Equatable {
     var badgesJson = ""
     var fitKey = ""
     var fitPadding = MapProps.defaultFitPadding
+    /// Points the logo stands above the map's bottom edge, over Yandex's own margin.
+    var logoInset = 0.0
     var label = ""
 
     /// The markers `markersJson` names, parsed on demand (only when the markers changed).
@@ -93,6 +96,7 @@ struct MapProps: Equatable {
         p.badgesJson = text(props["badges"])
         p.fitKey = text(props["fitKey"])
         if let pad = number(props["fitPadding"]) { p.fitPadding = max(pad, 0) }
+        if let inset = number(props["logoInset"]) { p.logoInset = min(max(inset, 0), maxLogoInset) }
         p.label = text(props["aria-label"])
         return p
     }

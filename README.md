@@ -41,7 +41,7 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 | exact-yandex-mapkit | Yandex MapKit (Android) | Yandex MapKit (iOS) | Exact |
 | --- | --- | --- | --- |
-| 0.3.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the published Swift package `exact-yandex-mapkit-ios` 0.3.0 | `main` at `82be4bdc` |
+| 0.3.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the published Swift package `exact-yandex-mapkit-ios` 0.3.1 | `main` at `82be4bdc` |
 | 0.2.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, as a Swift package | `main` at `82be4bdc` (November 2026). It needs package views, `maven` and `swiftPackages` in an implementation's `exact.json` |
 | 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | none | `main` at `82be4bdc` |
 
@@ -118,7 +118,7 @@ Exact links native iOS libraries from Swift packages only; it does not run Cocoa
 - **Why the map code is in the Swift package.** Yandex's static framework marks its symbols private external. Exact links all of an app's Swift packages into one dynamic library, and a dynamic library cannot export hidden symbols, so Swift outside that library (the Exact package's own) cannot call MapKit. The code that calls MapKit is therefore compiled into that library, and it offers a public `YandexMap` class that uses only UIKit and Foundation types.
 - **Link settings.** The source target links what the podspec lists (`libc++`, `libresolv` and the system frameworks), plus Metal and IOSurface, which MapKit's Metal renderer needs once the whole archive is linked.
 - **Privacy manifest.** Yandex's archive has none, and Exact refuses a library that uses required-reason APIs without one. [`apple/PrivacyInfo.xcprivacy`](./apple/PrivacyInfo.xcprivacy) declares system boot time (35F9.1), file timestamps (C617.1) and disk space (E174.1), the APIs Yandex's binary imports. These reasons are this package's reading of how MapKit uses them, not Yandex's statement; confirm them before an App Store submission.
-- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.3.0`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. The repository is published: each tag is a single commit that [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) makes from `apple/ExactYandexMapKitIOS` with a fixed author, date and message, so the revision depends only on the package's files and anyone can reproduce it (`sh apple/local-spm-mirror.sh --print`). `0.2.0` is `ff058fd30faf96dda39048cdb751026157e4589f`; `0.3.0` is `246546ed11cbefa1b64f2bd5bae5c97e85ed8aec`. Any change to the Swift package changes the revision, so it ships as a new version with a new tag, and every app's `Package.resolved` moves with it. A published tag is never moved.
+- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.3.1`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. The repository is published: each tag is a single commit that [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) makes from `apple/ExactYandexMapKitIOS` with a fixed author, date and message, so the revision depends only on the package's files and anyone can reproduce it (`sh apple/local-spm-mirror.sh --print`). `0.2.0` is `ff058fd30faf96dda39048cdb751026157e4589f`; `0.3.0` is `246546ed11cbefa1b64f2bd5bae5c97e85ed8aec`; `0.3.1` is `b0ab9d74ada91eb460da144f2782428b8f6e49bc`. Any change to the Swift package changes the revision, so it ships as a new version with a new tag, and every app's `Package.resolved` moves with it. A published tag is never moved.
 
 In your app (the `lock` step needs a Mac or an EAS macOS worker):
 
@@ -231,7 +231,7 @@ Every prop is optional and is a string, a number or a bool.
 | `badges` | string | `"[]"` | A JSON array of `{id, lat, lng, text, tone}`: text pills above their points, never clustered. `text` is cut at 24 characters; entries without an `id`, text or finite coordinates are skipped. `tone` colours the dot and border: a status name, `ok`, `tight`, `short`, `accent` (`#2348C8`) or `#rrggbb`. |
 | `fitKey` | string | `""` | Each new non-empty value fits the camera to the route, or to the markers when there is no route. |
 | `fitPadding` | number | `48` | The fit's inset, in dp on Android and points on iOS. |
-| `logoInset` | number | `0` | Android: lifts Yandex's logo this many dp above the map's bottom edge (a map under a floating bar). Not yet on iOS. |
+| `logoInset` | number | `0` | Lifts Yandex's logo this many dp (Android) or points (iOS) above the map's bottom edge, for a map under a floating bar. |
 
 The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description on Android and its accessibility label on iOS.
 

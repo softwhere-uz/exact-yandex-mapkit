@@ -19,7 +19,7 @@
   "swiftPackages": [
     {
       "url": "https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git",
-      "exactVersion": "0.3.0",
+      "exactVersion": "0.3.1",
       "products": ["ExactYandexMapKitIOS"]
     }
   ]

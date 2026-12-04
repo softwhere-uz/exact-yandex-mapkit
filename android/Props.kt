@@ -54,6 +54,7 @@ data class MapProps(
     val badgesJson: String,
     val fitKey: String,
     val fitPadding: Float,
+    val logoInset: Float,
     val label: String,
 ) {
     /** The markers `markersJson` names, parsed on demand (only when the markers changed). */
@@ -69,6 +70,7 @@ data class MapProps(
         const val DEFAULT_POLYLINE_WIDTH = 5f
         const val MAX_POLYLINE_WIDTH = 24f
         const val BADGE_TEXT_MAX = 24
+        const val MAX_LOGO_INSET = 400f
 
         fun from(props: JSONObject): MapProps = MapProps(
             apiKey = props.text("apiKey").trim(),
@@ -91,6 +93,7 @@ data class MapProps(
             badgesJson = props.text("badges"),
             fitKey = props.text("fitKey"),
             fitPadding = props.number("fitPadding")?.toFloat()?.coerceAtLeast(0f) ?: DEFAULT_FIT_PADDING,
+            logoInset = props.number("logoInset")?.toFloat()?.coerceIn(0f, MAX_LOGO_INSET) ?: 0f,
             label = props.text("aria-label"),
         )
 

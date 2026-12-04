@@ -4,6 +4,22 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-04
+
+### Fixed
+
+- Android: a clustered map of many markers drew no clusters and no markers. Each placemark was given an
+  `ImageProvider` of its own (`ImageProvider.fromBitmap` per marker), and a `ClusterizedPlacemarkCollection` of about
+  1,900 such placemarks drew nothing on an Android 15 emulator, even after minutes and after moving the map, while
+  60 drew. Markers now share one provider per look (ring, glyph, status, night, label, icon), added in one
+  `addPlacemarks` batch per look; clusters and badges share theirs too. iOS already shared its images.
+
+### Added
+
+- `logoInset` (Android): lifts Yandex's logo that many dp above the map's bottom edge, for a map that runs under a
+  floating bar of the app's own, so the logo stays in view. iOS ignores it for now: there it needs a new revision of
+  the `exact-yandex-mapkit-ios` Swift package (`YMKLogo.setPaddingWith`).
+
 ## [0.3.0] - 2026-11-23
 
 ### Added

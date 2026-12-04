@@ -4,6 +4,8 @@
 //   person's pan is not undone by an unrelated update. The first values place the camera without animation.
 // - `fitKey`: each new non-empty value fits the camera to the route polyline, or to the markers when there is no
 //   polyline, inset by `fitPadding` dp. A fit asked before the view has a size runs once it has one.
+// - `logoInset` lifts Yandex's logo that many dp above the map's bottom edge, for a map that runs under a bar of the
+//   app's own (a floating tab bar): the logo stays in view, as Yandex's terms ask.
 // - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed; badges only when
 //   `badges` or night mode changed.
 // - The route is solid, or dashed with `polylineDash` (an estimated line), `polylineWidth` dp wide.
@@ -25,6 +27,7 @@ import com.yandex.mapkit.geometry.BoundingBox
 import com.yandex.mapkit.geometry.Geometry
 import com.yandex.mapkit.geometry.Point
 import com.yandex.mapkit.geometry.Polyline
+import com.yandex.mapkit.logo.Padding
 import com.yandex.mapkit.map.CameraListener
 import com.yandex.mapkit.map.CameraPosition
 import com.yandex.mapkit.map.CameraUpdateReason
@@ -53,6 +56,9 @@ class OneYandexMap(
         /** A dashed route's dash and gap, as multiples of its width. */
         const val DASH = 2.4f
         const val GAP = 1.6f
+        /** Yandex's logo margins at `logoInset` 0, in dp. */
+        const val LOGO_SIDE = 8f
+        const val LOGO_FOOT = 8f
     }
 
     private val density = context.resources.displayMetrics.density
@@ -113,6 +119,10 @@ class OneYandexMap(
         if (first || prev?.polyline != next.polyline || prev.polylineColor != next.polylineColor ||
             prev.polylineDash != next.polylineDash || prev.polylineWidth != next.polylineWidth) drawRoute(next)
         if (first || prev?.showUser != next.showUser) applyUser(next.showUser)
+        if (first || prev?.logoInset != next.logoInset) {
+            // MapKit takes the logo's padding in pixels.
+            map.logo.setPadding(Padding((LOGO_SIDE * density).toInt(), ((next.logoInset + LOGO_FOOT) * density).toInt()))
+        }
         if (next.fitKey.isNotEmpty() && next.fitKey != prev?.fitKey) { pendingFit = true; fit() }
         if (next.label.isNotEmpty()) view.contentDescription = next.label
     }

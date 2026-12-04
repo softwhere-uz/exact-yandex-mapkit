@@ -1,7 +1,7 @@
 {
   "kind": "interface",
   "name": "exact-yandex-mapkit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "substitute": "implementation",
   "shapes": {
     "YandexMarkerPress": {
@@ -53,7 +53,8 @@
         "polylineWidth": "option<number>",
         "badges": "option<string>",
         "fitKey": "option<string>",
-        "fitPadding": "option<number>"
+        "fitPadding": "option<number>",
+        "logoInset": "option<number>"
       },
       "events": [
         { "event": "markerPress", "args": ["YandexMarkerPress"] },

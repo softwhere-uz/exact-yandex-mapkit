@@ -11,6 +11,9 @@
 // and a border in its tone's colour, and a pointer, drawn above its point so it clears a marker there.
 //
 // Bitmaps are cached by what they show, so a thousand markers of four ring styles and four statuses make sixteen.
+// MapKit is handed one ImageProvider per look (`*Image`), never a new provider per placemark, as the iOS half shares
+// its UIImages. With an anonymous provider per placemark, a clustered collection of ~1,900 placemarks drew none of its
+// clusters or markers on an Android 15 emulator (MapKit 4.45 lite), not after minutes nor after moving the map; 60 drew.
 package uz.softwhere.exactyandexmapkit
 
 import android.graphics.Bitmap
@@ -25,6 +28,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.LruCache
+import com.yandex.runtime.image.ImageProvider
 import kotlin.math.PI
 import kotlin.math.max
 
@@ -94,6 +98,8 @@ class MarkerIcons(private val density: Float) {
     }
 
     private val cache = LruCache<String, Bitmap>(96)
+    private val providers = LruCache<String, ImageProvider>(96)
+    private var serial = 0
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
@@ -101,17 +107,35 @@ class MarkerIcons(private val density: Float) {
     /** The marker's bitmap; its anchor is the disc's centre, which [anchorY] gives as a fraction of the height.
      * `icon` is the marker's decoded icon, or null while it loads (or when it has none). */
     fun marker(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap? = null): Bitmap {
+        val key = markerKey(spec, selected, night, icon)
+        return cache.get(key) ?: drawLook(spec, selected, night, icon).also { cache.put(key, it) }
+    }
+
+    /** [marker] as MapKit's image, shared by every marker that looks the same. */
+    fun markerImage(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap? = null): ImageProvider =
+        provider(markerKey(spec, selected, night, icon)) { marker(spec, selected, night, icon) }
+
+    private fun markerKey(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): String {
         val label = if (selected) spec.label.take(LABEL_MAX) else ""
         if (spec.styled) {
             val ring = Tokens.ring(spec.ring)
             val glyph = Tokens.glyph(spec.glyph, spec.status)
             val tone = Tokens.tone(spec.status)
-            val key = "s|$ring|$glyph|$tone|$selected|$night|$label|${if (icon != null) spec.icon else ""}"
-            return cache.get(key) ?: drawStyled(ring, glyph, tone, selected, night, label, icon).also { cache.put(key, it) }
+            return "s|$ring|$glyph|$tone|$selected|$night|$label|${if (icon != null) spec.icon else ""}"
         }
-        val key = "m|${kindColor(spec.kind)}|${statusColor(spec.status)}|$selected|$night|$label"
-        return cache.get(key) ?: drawMarker(kindColor(spec.kind), statusColor(spec.status), selected, night, label).also { cache.put(key, it) }
+        return "m|${kindColor(spec.kind)}|${statusColor(spec.status)}|$selected|$night|$label"
     }
+
+    private fun drawLook(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): Bitmap {
+        val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        if (spec.styled) return drawStyled(Tokens.ring(spec.ring), Tokens.glyph(spec.glyph, spec.status), Tokens.tone(spec.status),
+            selected, night, label, icon)
+        return drawMarker(kindColor(spec.kind), statusColor(spec.status), selected, night, label)
+    }
+
+    /** One provider per look, so MapKit keeps a single image for it; its id is a serial, unique per drawn bitmap. */
+    private fun provider(key: String, bitmap: () -> Bitmap): ImageProvider =
+        providers.get(key) ?: ImageProvider.fromBitmap(bitmap(), true, "exact-yandex-mapkit-${++serial}").also { providers.put(key, it) }
 
     /** A 0.3 cluster: paper, an ink ring and the count, with a green dot when any marker in it is free. */
     fun styledCluster(count: Int, anyFree: Boolean, night: Boolean): Bitmap {
@@ -119,12 +143,20 @@ class MarkerIcons(private val density: Float) {
         return cache.get(key) ?: drawStyledCluster(count, anyFree, night).also { cache.put(key, it) }
     }
 
+    /** [styledCluster] as MapKit's image. */
+    fun styledClusterImage(count: Int, anyFree: Boolean, night: Boolean): ImageProvider =
+        provider("sc|$count|$anyFree|$night") { styledCluster(count, anyFree, night) }
+
     /** A badge's bitmap; its anchor is the bottom centre (0.5, 1), its point. */
     fun badge(text: String, tone: String, night: Boolean): Bitmap {
         val color = Tokens.tone(tone)
         val key = "b|$text|$color|$night"
         return cache.get(key) ?: drawBadge(text, color, night).also { cache.put(key, it) }
     }
+
+    /** [badge] as MapKit's image. */
+    fun badgeImage(text: String, tone: String, night: Boolean): ImageProvider =
+        provider("b|$text|${Tokens.tone(tone)}|$night") { badge(text, tone, night) }
 
     /** Where the disc's centre sits in [marker]'s bitmap, as a fraction of its height. */
     fun anchorY(selected: Boolean, hasLabel: Boolean): Float {
@@ -137,6 +169,9 @@ class MarkerIcons(private val density: Float) {
         val key = "c|$count|$color"
         return cache.get(key) ?: drawCluster(count, color).also { cache.put(key, it) }
     }
+
+    /** [cluster] as MapKit's image. */
+    fun clusterImage(count: Int, color: Int): ImageProvider = provider("c|$count|$color") { cluster(count, color) }
 
     private fun labelHeight(): Float = LABEL_SP * density * 1.6f
 

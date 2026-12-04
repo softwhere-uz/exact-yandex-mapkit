@@ -231,6 +231,7 @@ Every prop is optional and is a string, a number or a bool.
 | `badges` | string | `"[]"` | A JSON array of `{id, lat, lng, text, tone}`: text pills above their points, never clustered. `text` is cut at 24 characters; entries without an `id`, text or finite coordinates are skipped. `tone` colours the dot and border: a status name, `ok`, `tight`, `short`, `accent` (`#2348C8`) or `#rrggbb`. |
 | `fitKey` | string | `""` | Each new non-empty value fits the camera to the route, or to the markers when there is no route. |
 | `fitPadding` | number | `48` | The fit's inset, in dp on Android and points on iOS. |
+| `logoInset` | number | `0` | Android: lifts Yandex's logo this many dp above the map's bottom edge (a map under a floating bar). Not yet on iOS. |
 
 The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description on Android and its accessibility label on iOS.
 

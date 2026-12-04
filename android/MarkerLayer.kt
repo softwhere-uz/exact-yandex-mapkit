@@ -55,8 +55,8 @@ class MarkerLayer(
     }
 
     private val clusterListener = ClusterListener { cluster: Cluster ->
-        val icon = if (styled) icons.styledCluster(cluster.size, anyFree(cluster), night) else icons.cluster(cluster.size, clusterColor(cluster))
-        cluster.appearance.setIcon(ImageProvider.fromBitmap(icon))
+        cluster.appearance.setIcon(if (styled) icons.styledClusterImage(cluster.size, anyFree(cluster), night)
+            else icons.clusterImage(cluster.size, clusterColor(cluster)))
         cluster.addClusterTapListener(WeakReference(clusterTap))
     }
 
@@ -75,25 +75,31 @@ class MarkerLayer(
         minZoom = clusterMinZoom
         night = nightMode
         clear()
-        // ClusterizedPlacemarkCollection and MapObjectCollection both declare addPlacemark, but their common
+        // ClusterizedPlacemarkCollection and MapObjectCollection both declare addPlacemarks, but their common
         // supertype (BaseMapObjectCollection) does not, so each branch hands back its own.
-        val place: (Point, ImageProvider, IconStyle) -> PlacemarkMapObject
+        val placeAll: (List<Point>, ImageProvider, IconStyle) -> List<PlacemarkMapObject>
         val target: BaseMapObjectCollection
         if (clustering) {
             val c = root.addClusterizedPlacemarkCollection(WeakReference(clusterListener)).also { clustered = it }
-            place = { p, image, style -> c.addPlacemark(p, image, style) }
+            placeAll = { points, image, style -> c.addPlacemarks(points, image, style) }
             target = c
         } else {
             val c = root.addCollection().also { plain = it }
-            place = { p, image, style -> c.addPlacemark(p, image, style) }
+            placeAll = { points, image, style -> c.addPlacemarks(points, image, style) }
             target = c
         }
         target.addTapListener(WeakReference(tapListener))
+        // One batch per look, each sharing one image (MarkerIcons.markerImage), rather than ~1,900 single adds.
         val style = IconStyle().setAnchor(PointF(0.5f, 0.5f))
-        for (spec in markers) {
-            val placemark = place(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, false, night, images.get(spec.icon))), style)
-            placemark.userData = spec.id
-            placed[spec.id] = placemark
+        val looks = LinkedHashMap<ImageProvider, MutableList<MarkerSpec>>()
+        for (spec in markers) looks.getOrPut(icons.markerImage(spec, false, night, images.get(spec.icon))) { ArrayList() }.add(spec)
+        for ((image, group) in looks) {
+            val placemarks = placeAll(group.map { Point(it.lat, it.lng) }, image, style)
+            group.forEachIndexed { i, spec ->
+                val placemark = placemarks[i]
+                placemark.userData = spec.id
+                placed[spec.id] = placemark
+            }
         }
         clustered?.clusterPlacemarks(radius, minZoom)
         select(selectedId, force = true)
@@ -107,7 +113,7 @@ class MarkerLayer(
         val spec = specs[id] ?: return
         val hasLabel = spec.label.isNotEmpty()
         val style = IconStyle().setAnchor(PointF(0.5f, icons.anchorY(true, hasLabel))).setZIndex(SELECTED_Z)
-        val placemark = selection.addPlacemark(Point(spec.lat, spec.lng), ImageProvider.fromBitmap(icons.marker(spec, true, night, images.get(spec.icon))), style)
+        val placemark = selection.addPlacemark(Point(spec.lat, spec.lng), icons.markerImage(spec, true, night, images.get(spec.icon)), style)
         placemark.userData = spec.id
     }
 
@@ -118,7 +124,7 @@ class MarkerLayer(
         for (spec in specs.values) {
             if (spec.icon != src) continue
             val placemark = placed[spec.id] ?: continue
-            if (placemark.isValid) placemark.setIcon(ImageProvider.fromBitmap(icons.marker(spec, false, night, image)), style)
+            if (placemark.isValid) placemark.setIcon(icons.markerImage(spec, false, night, image), style)
         }
         if (specs[selectedId]?.icon == src) select(selectedId, force = true)
     }

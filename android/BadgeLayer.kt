@@ -35,7 +35,7 @@ class BadgeLayer(root: MapObjectCollection, private val icons: MarkerIcons, priv
         collection.clear()
         val style = IconStyle().setAnchor(PointF(0.5f, 1f)).setZIndex(BADGE_Z)
         for (badge in badges) {
-            val placemark = collection.addPlacemark(Point(badge.lat, badge.lng), ImageProvider.fromBitmap(icons.badge(badge.text, badge.tone, night)), style)
+            val placemark = collection.addPlacemark(Point(badge.lat, badge.lng), icons.badgeImage(badge.text, badge.tone, night), style)
             placemark.userData = badge.id
         }
     }

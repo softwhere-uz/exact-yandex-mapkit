@@ -1,4 +1,4 @@
-// exact-yandex-mapkit on Android: one `yandex-map`, its MapKit MapView, and what it tells the app.
+// exact-yandex-mapkit on Android: one `yandex-map`, its MapKit view, and what it tells the app.
 //
 // - The camera props (`lat`, `lng`, `zoom`) move the map only when their value changes, and only that prop, so a
 //   person's pan is not undone by an unrelated update. The first values place the camera without animation.
@@ -6,6 +6,8 @@
 //   polyline, inset by `fitPadding` dp. A fit asked before the view has a size runs once it has one.
 // - `logoInset` lifts Yandex's logo that many dp above the map's bottom edge, for a map that runs under a bar of the
 //   app's own (a floating tab bar): the logo stays in view, as Yandex's terms ask.
+// - `texture` draws the map into a TextureView instead of MapKit's default SurfaceView, so a `backdrop-filter` over
+//   the map (frosted controls) blurs the map's own tiles. Read once, when the view is made.
 // - Markers are rebuilt only when `markers`, `markersVersion`, clustering or night mode changed; badges only when
 //   `badges` or night mode changed.
 // - The route is solid, or dashed with `polylineDash` (an estimated line), `polylineWidth` dp wide.
@@ -18,7 +20,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.view.MotionEvent
+import android.widget.FrameLayout
 import com.yandex.mapkit.Animation
 import com.yandex.mapkit.MapKitFactory
 import com.yandex.mapkit.ScreenPoint
@@ -34,18 +38,52 @@ import com.yandex.mapkit.map.CameraUpdateReason
 import com.yandex.mapkit.map.InputListener
 import com.yandex.mapkit.map.Map as YandexMap
 import com.yandex.mapkit.map.PolylineMapObject
-import com.yandex.mapkit.mapview.MapView
+import com.yandex.mapkit.map.MapWindow
+import com.yandex.runtime.view.PlatformView
+import com.yandex.runtime.view.PlatformViewFactory
 import com.yandex.mapkit.user_location.UserLocationLayer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import kotlin.math.roundToLong
 
+/**
+ * A map's view: what MapKit's own MapView is (a platform view from MapKit's factory, its MapWindow, its start and
+ * stop), made here so the platform view can be chosen. By default it is MapView's, a SurfaceView: a window of its own
+ * beneath the app's, which nothing the app paints over the map can sample, so a `backdrop-filter` over it shows only
+ * its tint. With [texture] it is MapKit's `movable` view, a TextureView, which the host records with the rest of the
+ * page: content over the map then blurs the map itself. It costs a texture copy a frame, so it is asked for.
+ *
+ * It reserves its pan before a parent scroller can intercept the move that crosses touch slop.
+ */
+class MapBox(context: Context, texture: Boolean) : FrameLayout(context) {
+    // Before Android 12 nothing blurs (no RenderEffect), so the TextureView would cost without a gain there.
+    private val platform: PlatformView = PlatformViewFactory.getPlatformView(
+        context, if (texture && Build.VERSION.SDK_INT >= 31) setOf(PlatformViewFactory.Attribute.MOVABLE) else emptySet())
+    val mapWindow: MapWindow = MapKitFactory.getInstance().createMapWindow(platform)
+
+    init {
+        addView(platform.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /** MapView.onStart. */
+    fun onStart() { platform.start(); platform.resume() }
+
+    /** MapView.onStop. */
+    fun onStop() { platform.pause(); platform.stop() }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
+        return super.dispatchTouchEvent(event)
+    }
+}
+
 class OneYandexMap(
     val id: String,
     context: Context,
     private val emit: (String, String) -> Unit,
     private val log: (String) -> Unit,
+    texture: Boolean = false,
 ) {
     private companion object {
         const val MOVE_SECONDS = 0.35f
@@ -64,13 +102,8 @@ class OneYandexMap(
     private val density = context.resources.displayMetrics.density
     private val app = context.applicationContext
 
-    /** The MapView. It reserves its pan before a parent scroller can intercept the move that crosses touch slop. */
-    val view: MapView = object : MapView(context) {
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
-            return super.dispatchTouchEvent(event)
-        }
-    }
+    /** The map's view ([MapBox]), drawn into a TextureView with `texture`. */
+    val view = MapBox(context, texture)
 
     private val map: YandexMap get() = view.mapWindow.map
     private val icons = MarkerIcons(density)

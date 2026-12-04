@@ -232,6 +232,7 @@ Every prop is optional and is a string, a number or a bool.
 | `fitKey` | string | `""` | Each new non-empty value fits the camera to the route, or to the markers when there is no route. |
 | `fitPadding` | number | `48` | The fit's inset, in dp on Android and points on iOS. |
 | `logoInset` | number | `0` | Lifts Yandex's logo this many dp (Android) or points (iOS) above the map's bottom edge, for a map under a floating bar. |
+| `texture` | bool | `false` | Android 12 and later: the map draws into a TextureView (MapKit's `movable` view) instead of its SurfaceView, so a `backdrop-filter` over the map blurs the map itself; with the SurfaceView, which lies beneath the app's window, a frosted box over the map shows only its tint. It costs a texture copy a frame. Read once, when the view is made. iOS ignores it (UIKit's materials already sample the map). |
 
 The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply as on any view. `aria-label` becomes the map's content description on Android and its accessibility label on iOS.
 

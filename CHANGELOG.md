@@ -16,6 +16,11 @@ All notable changes to this package are recorded here. The format follows
 
 ### Added
 
+- `texture` (Android 12 and later): the map draws into a TextureView, MapKit's `movable` view, made through the
+  same factory `MapView` uses, instead of the SurfaceView `MapView` makes. A SurfaceView is a window of its own beneath
+  the app's, so Exact's `backdrop-filter` over the map (frosted controls, a floating tab bar) sampled nothing there and
+  showed only its tint; a TextureView is recorded with the page, and the blur is of the map's tiles. Read once, when
+  the view is made; older Android keeps the SurfaceView, as nothing blurs there.
 - `logoInset`: lifts Yandex's logo that many dp (Android) or points (iOS) above the map's bottom edge, for a map
   that runs under a floating bar (the app's own on Android, UITabBar on iOS), so the logo stays in view. On iOS it
   comes with the `exact-yandex-mapkit-ios` Swift package 0.3.1 (revision `b0ab9d7`), which `apple/exact.json` now

@@ -54,7 +54,8 @@
         "badges": "option<string>",
         "fitKey": "option<string>",
         "fitPadding": "option<number>",
-        "logoInset": "option<number>"
+        "logoInset": "option<number>",
+        "texture": "option<bool>"
       },
       "events": [
         { "event": "markerPress", "args": ["YandexMarkerPress"] },

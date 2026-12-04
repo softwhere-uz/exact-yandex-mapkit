@@ -25,7 +25,8 @@ class YandexMapModule(context: ExtensionContext) : ExactExtension(context) {
     override fun view(tag: String, session: String, id: String, context: Context, props: JSONObject, emit: (String, String) -> Unit): View {
         require(tag == "yandex-map") { "no view $tag" }
         YandexKit.initialize(context.applicationContext, props.optString("apiKey", "").trim(), this.context::log)
-        val map = OneYandexMap(id, context, emit, this.context::log)
+        // `texture` picks the map's platform view, which is made once: a later change keeps the first.
+        val map = OneYandexMap(id, context, emit, this.context::log, texture = MapProps.from(props).texture)
         maps[map.view] = map
         map.set(props)
         // A view made while the activity is already started gets no START: start it now, as MapKit needs.

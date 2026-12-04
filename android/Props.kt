@@ -55,6 +55,8 @@ data class MapProps(
     val fitKey: String,
     val fitPadding: Float,
     val logoInset: Float,
+    /** Draw into a TextureView (read once, when the view is made: see MapBox). */
+    val texture: Boolean,
     val label: String,
 ) {
     /** The markers `markersJson` names, parsed on demand (only when the markers changed). */
@@ -94,6 +96,7 @@ data class MapProps(
             fitKey = props.text("fitKey"),
             fitPadding = props.number("fitPadding")?.toFloat()?.coerceAtLeast(0f) ?: DEFAULT_FIT_PADDING,
             logoInset = props.number("logoInset")?.toFloat()?.coerceIn(0f, MAX_LOGO_INSET) ?: 0f,
+            texture = props.flag("texture") ?: false,
             label = props.text("aria-label"),
         )
 

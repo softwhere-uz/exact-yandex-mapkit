@@ -43,6 +43,11 @@ import com.yandex.mapkit.map.MapWindow
 import com.yandex.runtime.view.PlatformView
 import com.yandex.runtime.view.PlatformViewFactory
 import com.yandex.mapkit.user_location.UserLocationLayer
+import com.yandex.mapkit.user_location.UserLocationObjectListener
+import com.yandex.mapkit.user_location.UserLocationView
+import com.yandex.mapkit.layers.ObjectEvent
+import com.yandex.mapkit.map.IconStyle
+import android.graphics.PointF
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
@@ -98,6 +103,8 @@ class OneYandexMap(
         /** Yandex's logo margins at `logoInset` 0, in dp. */
         const val LOGO_SIDE = 8f
         const val LOGO_FOOT = 8f
+        /** The user's dot sits under every marker (markers 0, the route 10, badges 50, the selection 100). */
+        const val USER_Z = -10f
     }
 
     private val density = context.resources.displayMetrics.density
@@ -223,9 +230,36 @@ class OneYandexMap(
             .any { app.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         if (show && !allowed) log("map $id: showUser without a location permission, so no user location")
         if (!show || !allowed) { userLayer?.isVisible = false; return }
-        val layer = userLayer ?: MapKitFactory.getInstance().createUserLocationLayer(view.mapWindow).also { userLayer = it }
+        val layer = userLayer ?: MapKitFactory.getInstance().createUserLocationLayer(view.mapWindow).also {
+            userLayer = it
+            it.setObjectListener(WeakReference<UserLocationObjectListener>(userListener))
+        }
         layer.isVisible = true
         layer.isHeadingModeActive = false
+    }
+
+    /**
+     * MapKit's own user icon is a large 3D arrow (or pin) drawn over the markers, so it hid the pins nearest the
+     * driver. It is redrawn as a small dot ([MarkerIcons.userImage]) under the markers, flat on the map, with a
+     * quiet accuracy circle. MapKit holds the listener weakly, so it is a field.
+     */
+    private val userListener = object : UserLocationObjectListener {
+        override fun onObjectAdded(userView: UserLocationView) = styleUser(userView)
+        override fun onObjectRemoved(userView: UserLocationView) {}
+        override fun onObjectUpdated(userView: UserLocationView, event: ObjectEvent) = styleUser(userView)
+    }
+
+    private fun styleUser(userView: UserLocationView) {
+        val night = props?.night == true
+        val image = icons.userImage(night)
+        val style = IconStyle().setAnchor(PointF(0.5f, 0.5f)).setFlat(true).setZIndex(USER_Z)
+        userView.arrow.setIcon(image, style)
+        userView.pin.setIcon(image, style)
+        userView.arrow.zIndex = USER_Z
+        userView.pin.zIndex = USER_Z
+        userView.accuracyCircle.fillColor = if (night) 0x1F5B8CFF else 0x1A2A6BF2
+        userView.accuracyCircle.strokeWidth = 0f
+        userView.accuracyCircle.zIndex = USER_Z - 1
     }
 
     /** Fits the camera to the route, else the markers; waits for a size when the view has none yet. */

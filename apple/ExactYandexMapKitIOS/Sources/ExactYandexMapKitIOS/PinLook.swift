@@ -31,6 +31,24 @@ enum PinLook {
         String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(textMax))
     }
 
+    /// The most characters (graphemes) of a selected marker's `label` its caption draws, the ellipsis included.
+    static let captionMax = 28
+
+    /// A selected marker's caption, as android/PinLook.kt's: the label with its runs of space made one, whole when it
+    /// fits in `max` characters, else cut to `max − 1` and ended with "…". The cut goes back to the last space when
+    /// that keeps at least half the caption, and drops the punctuation it would leave at the end. Swift's `Character`
+    /// is a grapheme, so a cut never splits an accent from its letter or an emoji's parts.
+    static func caption(_ raw: String, max: Int = captionMax) -> String {
+        let s = raw.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let chars = Array(s)
+        if chars.count <= max || max < 2 { return s }
+        var cut = max - 1
+        if let space = chars[0...cut].lastIndex(of: " "), space >= max / 2 { cut = space }
+        var kept = Array(chars[0..<cut])
+        while let last = kept.last, " ,·-–—.;:".contains(last) { kept.removeLast() }
+        return String(kept) + "…"
+    }
+
     /// A pin cluster's diameter, in points, by its count.
     static func clusterDiameter(_ count: Int) -> Int {
         switch count {

@@ -144,7 +144,7 @@ final class MarkerIcons {
     /// The marker's image; its anchor is the disc's centre, which `anchorY` gives as a fraction of the height.
     /// `icon` is the marker's decoded icon, or nil while it loads (or when it has none).
     func marker(_ spec: MarkerSpec, selected: Bool, night: Bool, icon: UIImage? = nil) -> UIImage {
-        let label = selected ? String(spec.label.prefix(Self.labelMax)) : ""
+        let label = selected ? PinLook.caption(spec.label, max: Self.labelMax) : ""
         if spec.pin {
             let status = Tokens.pinStatus(spec.status)
             let key = PinLook.pinKey(status: status, text: spec.text, accent: spec.accent, selected: selected, night: night, label: label) as NSString
@@ -209,6 +209,26 @@ final class MarkerIcons {
     }
 
     /// A badge's image; its anchor is the bottom centre (0.5, 1), its point.
+    /// The person's own position, drawn small so it never covers a nearby pin (as android/MarkerIcons.kt's
+    /// `userImage`): a 14 pt blue dot in a 3 pt paper ring with a soft shadow. One image per scheme.
+    func userImage(night: Bool) -> UIImage {
+        let key = "user|\(night)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let diameter: CGFloat = 20, pad: CGFloat = 2
+        let size = CGSize(width: diameter + 2 * pad, height: diameter + 2 * pad)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let g = ctx.cgContext
+            g.setShadow(offset: CGSize(width: 0, height: 0.5), blur: 2, color: UIColor.black.withAlphaComponent(0.25).cgColor)
+            g.setFillColor((night ? Self.color(0xFF1E2126) : UIColor.white).cgColor)
+            g.fillEllipse(in: CGRect(x: pad, y: pad, width: diameter, height: diameter))
+            g.setShadow(offset: .zero, blur: 0, color: nil)
+            g.setFillColor(Self.color(night ? 0xFF5B8CFF : 0xFF2A6BF2).cgColor)
+            g.fillEllipse(in: CGRect(x: pad + 3, y: pad + 3, width: diameter - 6, height: diameter - 6))
+        }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
     func badge(text: String, tone: String, night: Bool) -> UIImage {
         let color = Tokens.tone(tone)
         let key = "b|\(text)|\(color)|\(night)" as NSString

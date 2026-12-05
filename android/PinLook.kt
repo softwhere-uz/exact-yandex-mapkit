@@ -35,6 +35,29 @@ object PinLook {
     /** The text a pin draws: trimmed, at most [TEXT_MAX] characters. */
     fun text(raw: String): String = raw.trim().take(TEXT_MAX)
 
+    /** The most characters (graphemes) of a selected marker's `label` its caption draws, the ellipsis included. */
+    const val CAPTION_MAX = 28
+
+    /**
+     * A selected marker's caption: the label with its runs of space made one, whole when it fits in [max] graphemes,
+     * else cut to `max − 1` of them and ended with "…". The cut goes back to the last space when that keeps at least
+     * half the caption, so a word is not split, and drops the punctuation it would leave at the end. A cut never
+     * splits a grapheme (an accent from its letter, an emoji's parts).
+     */
+    fun caption(raw: String, max: Int = CAPTION_MAX): String {
+        val s = raw.trim().replace(Regex("\\s+"), " ")
+        val graphemes = java.text.BreakIterator.getCharacterInstance()
+        graphemes.setText(s)
+        val ends = ArrayList<Int>()
+        var end = graphemes.next()
+        while (end != java.text.BreakIterator.DONE) { ends.add(end); end = graphemes.next() }
+        if (ends.size <= max || max < 2) return s
+        var cut = ends[max - 2]
+        val space = s.lastIndexOf(' ', cut)
+        if (space >= ends[max / 2 - 1]) cut = space
+        return s.substring(0, cut).trimEnd(' ', ',', '·', '-', '–', '—', '.', ';', ':') + "…"
+    }
+
     /** A pin cluster's diameter, in dp, by its count. */
     fun clusterDiameter(count: Int): Int = when {
         count < 10 -> 32

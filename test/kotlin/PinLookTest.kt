@@ -39,6 +39,19 @@ fun main() {
     // 1 − 0.18·e^(−17t)·(cos ωt + 17/ω·sin ωt), ω = √150: 0.9459 at 0.1 s.
     check("the pop at 0.1 s", abs(PinLook.pop(0.1) - 0.9459) < 0.0005, PinLook.pop(0.1))
 
+    // The selected pin's caption: whole when it fits, else cut at a word with "…", never inside a grapheme.
+    val captions = listOf(
+        "Tokbor Chilonzor" to "Tokbor Chilonzor",
+        "  Tokbor   Chilonzor  " to "Tokbor Chilonzor",
+        "A".repeat(28) to "A".repeat(28),
+        "Operetta Teatri Spectre Energy Charging Hub" to "Operetta Teatri Spectre…",
+        "Toshkent shahri, Yunusobodskiy tumani" to "Toshkent shahri…",
+        "B".repeat(40) to "B".repeat(27) + "…",
+        "é".repeat(30) to "é".repeat(27) + "…",
+    )
+    check("captions fit 28 graphemes, ending in an ellipsis at a word",
+        captions.all { (raw, want) -> PinLook.caption(raw) == want }, captions.map { PinLook.caption(it.first) })
+
     println(if (failures == 0) "all passed" else "$failures failed")
     exitProcess(if (failures == 0) 0 else 1)
 }

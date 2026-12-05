@@ -26,7 +26,8 @@ final class MapHost: UIView {
     }
 }
 
-final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, YMKMapSizeChangedListener {
+final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, YMKMapSizeChangedListener,
+                          YMKUserLocationObjectListener {
     private static let moveSeconds: Float = 0.35
     private static let fitSeconds: Float = 0.5
     private static let defaultZoom: Float = 12
@@ -38,6 +39,8 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
     /// Yandex's logo margins at `logoInset` 0, in points (as android/OneYandexMap.kt's, in dp).
     private static let logoSide: Float = 8
     private static let logoFoot: Float = 8
+    /// The user's dot sits under every marker (markers 0, the route 10, badges 50, the selection 100).
+    private static let userZ: Float = -10
 
     let id: String
     private let emit: (String, [String: Any]) -> Void
@@ -186,6 +189,7 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
             return
         }
         let layer = userLayer ?? YMKMapKit.sharedInstance().createUserLocationLayer(with: mapView.mapWindow)
+        if userLayer == nil { layer.setObjectListenerWith(self) }
         userLayer = layer
         layer.setVisibleWithOn(true)
         layer.isHeadingModeActive = false
@@ -284,6 +288,33 @@ final class OneYandexMap: NSObject, YMKMapCameraListener, YMKMapInputListener, Y
     }
 
     func onMapLongTap(with map: YMKMap, point: YMKPoint) {}
+
+    // MARK: YMKUserLocationObjectListener
+    // MapKit's own user icon is a large arrow (or pin) drawn over the markers, so it hid the pins nearest the driver.
+    // It is redrawn as a small dot (MarkerIcons.userImage) under the markers, flat on the map, with a quiet accuracy
+    // circle, as on Android.
+
+    func onObjectAdded(with view: YMKUserLocationView) { styleUser(view) }
+
+    func onObjectRemoved(with view: YMKUserLocationView) {}
+
+    func onObjectUpdated(with view: YMKUserLocationView, event: YMKObjectEvent) { styleUser(view) }
+
+    private func styleUser(_ view: YMKUserLocationView) {
+        let night = props?.night ?? false
+        let image = icons.userImage(night: night)
+        let style = YMKIconStyle()
+        style.anchor = NSValue(cgPoint: CGPoint(x: 0.5, y: 0.5))
+        style.flat = NSNumber(value: true)
+        style.zIndex = NSNumber(value: Self.userZ)
+        view.arrow.setIconWith(image, style: style)
+        view.pin.setIconWith(image, style: style)
+        view.arrow.zIndex = Self.userZ
+        view.pin.zIndex = Self.userZ
+        view.accuracyCircle.fillColor = MarkerIcons.color(night ? 0x1F5B8CFF : 0x1A2A6BF2)
+        view.accuracyCircle.strokeWidth = 0
+        view.accuracyCircle.zIndex = Self.userZ - 1
+    }
 
     /// Rounds half up, as Kotlin's `roundToLong` does, so both platforms send the same numbers.
     private static func round(_ v: Double, _ places: Double) -> Double {

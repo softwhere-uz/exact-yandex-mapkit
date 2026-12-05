@@ -37,5 +37,18 @@ check("the pop has settled by its end", abs(PinLook.pop(0.299) - 1) < 0.005, Pin
 // 1 − 0.18·e^(−17t)·(cos ωt + 17/ω·sin ωt), ω = √150: 0.9459 at 0.1 s.
 check("the pop at 0.1 s", abs(PinLook.pop(0.1) - 0.9459) < 0.0005, PinLook.pop(0.1))
 
+// The selected pin's caption: whole when it fits, else cut at a word with "…", never inside a grapheme.
+let captions: [(String, String)] = [
+    ("Tokbor Chilonzor", "Tokbor Chilonzor"),
+    ("  Tokbor   Chilonzor  ", "Tokbor Chilonzor"),
+    (String(repeating: "A", count: 28), String(repeating: "A", count: 28)),
+    ("Operetta Teatri Spectre Energy Charging Hub", "Operetta Teatri Spectre…"),
+    ("Toshkent shahri, Yunusobodskiy tumani", "Toshkent shahri…"),
+    (String(repeating: "B", count: 40), String(repeating: "B", count: 27) + "…"),
+    (String(repeating: "e\u{0301}", count: 30), String(repeating: "e\u{0301}", count: 27) + "…"),
+]
+check("captions fit 28 graphemes, ending in an ellipsis at a word",
+      captions.allSatisfy { PinLook.caption($0.0) == $0.1 }, captions.map { PinLook.caption($0.0) })
+
 print(failures == 0 ? "all passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

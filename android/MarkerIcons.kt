@@ -48,7 +48,11 @@ class MarkerIcons(private val density: Float) {
         private const val RING_FRACTION = 0.16f
         private const val DOT_FRACTION = 0.34f
         private const val LABEL_SP = 12f
-        private const val LABEL_MAX = 28
+        private const val LABEL_MAX = PinLook.CAPTION_MAX
+        /** The user's dot: its diameter with the paper ring, and its blue by scheme. */
+        private const val USER_DP = 20f
+        private const val USER_DAY = 0xFF2A6BF2.toInt()
+        private const val USER_NIGHT = 0xFF5B8CFF.toInt()
 
         // 0.3's look, as fractions of the disc's diameter (thin ring 1.8 dp and thick 3.9 dp on a 30 dp marker).
         private const val THIN = 0.06f
@@ -152,12 +156,30 @@ class MarkerIcons(private val density: Float) {
         return cache.get(key) ?: drawLook(spec, selected, night, icon).also { cache.put(key, it) }
     }
 
+    /**
+     * The person's own position, drawn small so it never covers a nearby pin: a 14 dp blue dot in a 3 dp paper ring
+     * with a soft shadow (MapKit's default is a large 3D arrow or pin). One image per scheme.
+     */
+    fun userImage(night: Boolean): ImageProvider = provider("user|$night") {
+        val side = ceil(USER_DP * density + 4 * density).toInt()
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = side / 2f
+        fill.color = if (night) 0xFF1E2126.toInt() else Color.WHITE
+        fill.setShadowLayer(2 * density, 0f, density * 0.5f, 0x40000000)
+        canvas.drawCircle(c, c, USER_DP * density / 2f, fill)
+        fill.clearShadowLayer()
+        fill.color = if (night) USER_NIGHT else USER_DAY
+        canvas.drawCircle(c, c, USER_DP * density / 2f - 3 * density, fill)
+        bitmap
+    }
+
     /** [marker] as MapKit's image, shared by every marker that looks the same. */
     fun markerImage(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap? = null): ImageProvider =
         provider(markerKey(spec, selected, night, icon)) { marker(spec, selected, night, icon) }
 
     private fun markerKey(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): String {
-        val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        val label = if (selected) PinLook.caption(spec.label, LABEL_MAX) else ""
         if (spec.pin) return PinLook.pinKey(Tokens.pinStatus(spec.status), spec.text, spec.accent, selected, night, label)
         if (spec.styled) {
             val ring = Tokens.ring(spec.ring)
@@ -169,7 +191,7 @@ class MarkerIcons(private val density: Float) {
     }
 
     private fun drawLook(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): Bitmap {
-        val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        val label = if (selected) PinLook.caption(spec.label, LABEL_MAX) else ""
         if (spec.pin) return drawPin(Tokens.pinStatus(spec.status), spec.text, spec.accent, selected, night, label)
         if (spec.styled) return drawStyled(Tokens.ring(spec.ring), Tokens.glyph(spec.glyph, spec.status), Tokens.tone(spec.status),
             selected, night, label, icon)

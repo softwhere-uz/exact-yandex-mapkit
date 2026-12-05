@@ -16,7 +16,8 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 - Night mode (`night`).
 
 **Markers**
-- Markers come from one JSON prop: `[{id, lat, lng, kind, status, label, ring, glyph, icon}]`.
+- Markers come from one JSON prop: `[{id, lat, lng, kind, status, label, ring, glyph, icon, look, text, accent}]`.
+- The pin look (`look: "pin"`, new in 0.4): a rounded lozenge on a pointer whose tip sits on the station, holding a bolt and a short `text` (a power such as `120`). Its fill and its glyph both say the status, `accent` adds an accent ring, and a newly selected pin pops in with a short spring. Clusters of pins show their share of free stations as an arc. See [Pin look (0.4)](#pin-look-04).
 - Icons are drawn in code, so the package ships no image assets. In the 0.3 look, a marker is a paper disc in a neutral ring whose style says the power (`ring`: `thin`, `thick`, `halo`, `split`), with a centre glyph whose colour and shape both say the status (`glyph`: `fill`, `ring`, `bar`, `dashed`). Colour means status only, and every status has its own shape, so colour-blind readers lose nothing. See [Marker looks](#marker-looks).
 - Logo pins: `icon` puts a `data:` or `https:` image inside the ring.
 - Markers without `ring`, `glyph` or `icon` keep the 0.2 look: a ring in the category's colour (`kind`) with a status dot.
@@ -33,6 +34,8 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 ## Status
 
+`0.4.0` adds the pin look, opt-in per marker (`look: "pin"`), on Android and iOS; markers without it are drawn exactly as in 0.3. What was checked: the Android Kotlin compiles against android.jar, MapKit 4.45.0-lite and Exact's package seam (`test/kotlin.sh`); the iOS Swift package builds for the arm64 iOS Simulator (iPhoneSimulator 27.1 SDK) and the adapter typechecks against Exact's seam, both with a Linux Swift toolchain and the darwin Swift SDK; the pin arithmetic (cluster tiers, free share in twelfths, image keys, the pop spring) runs on the JVM and with Swift (`test/kotlin.sh`, `test/swift.sh`); `test/web.test.mjs` checks that every pin text is 4.5:1 or better on its fill. What was not: the pins and pin clusters have not been looked at on a device or simulator yet, nor the pop, nor Reduce Motion. The iOS half needs the `exact-yandex-mapkit-ios` Swift package 0.4.0, which is not published yet (see [iOS](#5-ios)).
+
 `0.3.0` adds the status-glyph marker look, logo pins, text badges, a dashed route and the camera's visible bounds, on Android and iOS, and the iOS Swift package is now published (no local mirror step). The Android example ran on an x86_64 Android 15 emulator with a real MapKit key: Yandex tiles of Tashkent, every ring style and glyph, both logo pins, the badges (a tap raised `badgePress`), the dashed estimated route, night mode, the classic markers, and `bounds` on each `cameraChange`. The iOS example built on EAS and launched on the worker's simulator, keyless (Yandex's grid), drawing the new markers, both logo pins, the route and the bounds line.
 
 `0.2.0` added iOS. Android works: the example app builds, installs and draws the map on an x86_64 Android 15 emulator (markers, clusters, the selected marker's label, the route and both camera fits; `cameraChange` reaches the app). That check ran without a MapKit key, so Yandex drew its grid placeholder instead of tiles. iOS is implemented in Swift against YandexMapsMobile 4.45.0-lite, matching the Android code prop for prop and event for event, and the example builds into an iOS Simulator app on EAS (build `e8eb902d-a6d6-4122-971a-56cff2c3aaaa`, November 2026). That app ran on an iOS 26 simulator in an EAS Simulator session: it drew the map with markers, the route and its fit, selected a marker on a tap (larger, with its label), switched to night mode, and zoomed in when a cluster was tapped. That run had no MapKit key either, so Yandex drew its grid and logged "Invalid api key". It has not been run on a phone. The iOS Swift package is not published yet, so an app serves it locally with `apple/local-spm-mirror.sh` (see [iOS](#5-ios)). The web shows a static box in the map's place. See [Platform support](#platform-support).
@@ -41,6 +44,7 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 | exact-yandex-mapkit | Yandex MapKit (Android) | Yandex MapKit (iOS) | Exact |
 | --- | --- | --- | --- |
+| 0.4.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the Swift package `exact-yandex-mapkit-ios` 0.4.0 (revision `716e56499ebdcbc50ded6bafa793ee357dc2170e`; until its tag is published, serve it with `local-spm-mirror.sh`) | `main` at `82be4bdc`; the Android sources were also compiled against the seam of `main` at `94c10cb9` |
 | 0.3.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the published Swift package `exact-yandex-mapkit-ios` 0.3.1 | `main` at `82be4bdc` |
 | 0.2.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, as a Swift package | `main` at `82be4bdc` (November 2026). It needs package views, `maven` and `swiftPackages` in an implementation's `exact.json` |
 | 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | none | `main` at `82be4bdc` |
@@ -118,7 +122,7 @@ Exact links native iOS libraries from Swift packages only; it does not run Cocoa
 - **Why the map code is in the Swift package.** Yandex's static framework marks its symbols private external. Exact links all of an app's Swift packages into one dynamic library, and a dynamic library cannot export hidden symbols, so Swift outside that library (the Exact package's own) cannot call MapKit. The code that calls MapKit is therefore compiled into that library, and it offers a public `YandexMap` class that uses only UIKit and Foundation types.
 - **Link settings.** The source target links what the podspec lists (`libc++`, `libresolv` and the system frameworks), plus Metal and IOSurface, which MapKit's Metal renderer needs once the whole archive is linked.
 - **Privacy manifest.** Yandex's archive has none, and Exact refuses a library that uses required-reason APIs without one. [`apple/PrivacyInfo.xcprivacy`](./apple/PrivacyInfo.xcprivacy) declares system boot time (35F9.1), file timestamps (C617.1) and disk space (E174.1), the APIs Yandex's binary imports. These reasons are this package's reading of how MapKit uses them, not Yandex's statement; confirm them before an App Store submission.
-- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.3.1`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. The repository is published: each tag is a single commit that [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) makes from `apple/ExactYandexMapKitIOS` with a fixed author, date and message, so the revision depends only on the package's files and anyone can reproduce it (`sh apple/local-spm-mirror.sh --print`). `0.2.0` is `ff058fd30faf96dda39048cdb751026157e4589f`; `0.3.0` is `246546ed11cbefa1b64f2bd5bae5c97e85ed8aec`; `0.3.1` is `b0ab9d74ada91eb460da144f2782428b8f6e49bc`. Any change to the Swift package changes the revision, so it ships as a new version with a new tag, and every app's `Package.resolved` moves with it. A published tag is never moved.
+- **Where Exact finds it.** `apple/exact.json` names the Swift package in `swiftPackages` as `https://github.com/softwhere-uz/exact-yandex-mapkit-ios.git` at `0.4.0`. Exact accepts a Swift package only by an `https` URL and an exact version, and the app pins its git revision in `Package.resolved`. The repository is published: each tag is a single commit that [`apple/local-spm-mirror.sh`](./apple/local-spm-mirror.sh) makes from `apple/ExactYandexMapKitIOS` with a fixed author, date and message, so the revision depends only on the package's files and anyone can reproduce it (`sh apple/local-spm-mirror.sh --print`). `0.2.0` is `ff058fd30faf96dda39048cdb751026157e4589f`; `0.3.0` is `246546ed11cbefa1b64f2bd5bae5c97e85ed8aec`; `0.3.1` is `b0ab9d74ada91eb460da144f2782428b8f6e49bc`; `0.4.0` will be `716e56499ebdcbc50ded6bafa793ee357dc2170e` (not pushed yet: until it is, an app serves it with the script below). Any change to the Swift package changes the revision, so it ships as a new version with a new tag, and every app's `Package.resolved` moves with it. A published tag is never moved.
 
 In your app (the `lock` step needs a Mac or an EAS macOS worker):
 
@@ -216,7 +220,7 @@ Every prop is optional and is a string, a number or a bool.
 | `apiKey` | string | `""` | The MapKit key (see [Configure the key](#3-configure-the-key)). Read once per process. |
 | `lat`, `lng` | number | MapKit's | The camera's centre. It moves the map when the value changes. |
 | `zoomLevel` | number | `12` | The camera's zoom. (`zoom` is a CSS layout property, so Exact refuses it as a prop name.) |
-| `markers` | string | `"[]"` | A JSON array of `{id, lat, lng, kind, status, label, ring, glyph, icon}` (see [Marker looks](#marker-looks)). Entries without an `id` or finite coordinates are skipped, and so are repeated ids. |
+| `markers` | string | `"[]"` | A JSON array of `{id, lat, lng, kind, status, label, ring, glyph, icon, look, text, accent}` (see [Marker looks](#marker-looks)). Entries without an `id` or finite coordinates are skipped, and so are repeated ids. |
 | `markersVersion` | number | — | Change it to redraw the markers when `markers` stays the same. |
 | `selectedId` | string | `""` | The marker drawn as selected. `""` selects none. |
 | `clustering` | bool | `true` | Groups nearby markers into clusters. |
@@ -238,7 +242,7 @@ The standard box attributes (`flex`, `width`, `aria-label`, `testId`…) apply a
 
 ### Marker looks
 
-A marker that sets any of `ring`, `glyph` or `icon` gets the 0.3 look: a paper disc in an ink ring (`#0B1512`; in `night`, a dark disc `#171A1F` in a light ring `#E8EBEF`) with a status glyph in the centre.
+A marker with `look: "pin"` gets the [pin look](#pin-look-04). Otherwise, a marker that sets any of `ring`, `glyph` or `icon` gets the 0.3 look: a paper disc in an ink ring (`#0B1512`; in `night`, a dark disc `#171A1F` in a light ring `#E8EBEF`) with a status glyph in the centre.
 
 | `ring` | Drawn as | For |
 | --- | --- | --- |
@@ -257,9 +261,43 @@ A marker that sets any of `ring`, `glyph` or `icon` gets the 0.3 look: a paper d
 
 `glyph` overrides the shape. With `icon`, the image fills the ring (cropped to a circle) and the glyph sits small at the lower right; until a URL icon has loaded, or if it fails (the log says why), the marker is drawn without it. A cluster of such markers is a paper disc with an ink ring and its count, with a green dot when any marker in it is free.
 
+#### Pin look (0.4)
+
+```ts
+{ id: 's1', lat: 41.311, lng: 69.279, look: 'pin', status: 'free', text: '120', accent: true, label: 'Amir Temur' }
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `look` | string | `"pin"` draws this marker as a pin. Any other value, or none, keeps the 0.2 or 0.3 look. A pin ignores `kind`, `ring`, `glyph` and `icon`. |
+| `text` | string or number | A short label inside the pin, such as the power (`"120"`). Trimmed and cut at 5 characters. Without it the pin is a circle with the bolt only. |
+| `accent` | bool (or `"true"`/`1`) | Adds a 2 dp ring in the accent colour outside the outline, for example for ultra-fast chargers. |
+| `status` | string | As in 0.3, with the same names (`free`/`available`, `busy`/`in_use`, `offline`, …). |
+| `label` | string | Drawn under the pin while it is selected. |
+
+A pin is a lozenge 26 dp (pt on iOS) tall with fully rounded ends, holding a bolt glyph about 11 dp tall and `text` in bold 12 sp with tabular figures. Under it, a 6 dp pointer; the pin is anchored at the pointer's tip, so the tip sits on the station's point. A 2 dp outline in paper (`#FFFFFF`; in `night`, `#0B0D12`) runs round the lozenge and the pointer to part it from the tiles, and a soft shadow (y 1, blur 3, black 25%) is drawn into the image.
+
+The status sets the fill and the glyph, so it is never told by colour alone:
+
+| Status | Fill (day / night) | Bolt and text | Shape |
+| --- | --- | --- | --- |
+| free | `#0A7F50` / `#2FBF7F` | `#FFFFFF` / `#06130D` | solid fill, bolt |
+| busy | `#F2A626` / `#FFB547` | `#1F1300` | solid fill, bolt |
+| offline | paper `#FFFFFF` / `#1E2229` | `#C2412D` / `#FF6B57` | 2 dp border in that red; a short diagonal bar instead of the bolt |
+| unknown, or none | paper `#FFFFFF` / `#1E2229` | `#5B6270` / `#A0A6B1` | 2 dp dashed border `#8A909C` / `#6C727D`, bolt |
+| `#rrggbb` | that colour | white, or `#0B0D12` on a light colour | solid fill, bolt |
+
+Every text colour is 4.5:1 or better on its fill (`test/web.test.mjs` checks it). `accent` adds a 2 dp ring in `#2A4FE0` (night `#6F8BFF`) outside the paper outline.
+
+The selected pin is drawn 1.2 times larger, with a stronger shadow (y 3, blur 8, black 30%) and its `label` underneath; it is still anchored at its tip. When `selectedId` changes to a pin, that pin pops: its icon scale springs from 0.82 to 1 in about 0.3 s (a damped spring, stiffness 439, damping 34, mass 1, with a slight overshoot), and ends at exactly 1. Only the selected placemark animates. There is no pop when animations are off: on Android when the animator duration scale is 0 (Developer options, or Accessibility's Remove animations), on iOS under Reduce Motion.
+
+When any marker in `markers` is a pin, clusters are pin clusters: a paper disc whose diameter follows the count (under 10: 32 dp; under 50: 38; under 200: 44; else 50), with the count in bold 13 sp tabular figures (`#0B0D12`; night `#F5F6F8`; `999+` above 999), ringed by a 3 dp track (`#0F172A` at 15%; night white at 18%) with an arc in the free colour from 12 o'clock clockwise for the share of the cluster's markers that are free. The share is rounded to twelfths, so cluster images repeat; some free never rounds to none, and not all free never rounds to all. The same paper outline and soft shadow apply.
+
+Images are shared by look (status, text, accent, selected, night and label for a pin; diameter, count, share and night for a cluster), one `ImageProvider` or `UIImage` per look, never one per placemark.
+
 #### The 0.2 look
 
-Markers with none of `ring`, `glyph` and `icon` are drawn as in 0.2:
+Markers with none of `look: "pin"`, `ring`, `glyph` and `icon` are drawn as in 0.2:
 
 | `kind` | Ring | | `status` | Dot |
 | --- | --- | --- | --- | --- |
@@ -314,10 +352,12 @@ The package pins the `lite` flavor, which has the map, placemarks, clustering, p
 
 ## Contributing
 
-The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`. The iOS Swift code is in `apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/`, where each file mirrors the Kotlin file of the same name (`OneYandexMap`, `MarkerLayer`, `MarkerIcons`, `Props`, `Polyline`), and `apple/YandexMapModule.swift` adapts it to Exact. After any change to the Swift package, bump `SPM_VERSION` in `apple/local-spm-mirror.sh` and `exactVersion` in `apple/exact.json`, put the revision `sh apple/local-spm-mirror.sh --print` reports into the example's `Package.resolved` (`test/web.test.mjs` checks it), and, once the change has built, push that commit from the script's work tree to `exact-yandex-mapkit-ios` with the new tag. Never move a published tag.
+The package mirrors Exact's own packages (`packages/maps`, `packages/fixtures/swatch`): an interface `exact.json`, then an implementation per platform with its own `exact.json`. The Android Kotlin code is in `android/`. The iOS Swift code is in `apple/ExactYandexMapKitIOS/Sources/ExactYandexMapKitIOS/`, where each file mirrors the Kotlin file of the same name (`OneYandexMap`, `MarkerLayer`, `MarkerIcons`, `PinLook`, `Tokens`, `Props`, `Polyline`), and `apple/YandexMapModule.swift` adapts it to Exact. After any change to the Swift package, bump `SPM_VERSION` in `apple/local-spm-mirror.sh` and `exactVersion` in `apple/exact.json`, put the revision `sh apple/local-spm-mirror.sh --print` reports into the example's `Package.resolved` (`test/web.test.mjs` checks it), and, once the change has built, push that commit from the script's work tree to `exact-yandex-mapkit-ios` with the new tag. Never move a published tag.
 
 ```sh
-bun test/web.test.mjs                     # the web box, without a browser
+bun test/web.test.mjs                     # the web box, the manifests and the colour tables, without a browser
+sh test/kotlin.sh                         # the pin arithmetic on a JVM, and android/*.kt compiled against android.jar and MapKit
+sh test/swift.sh                          # the same pin arithmetic in Swift, with any host Swift toolchain
 cd example
 bun tools/pack-package.mjs                # packs this package into example/vendor and installs it
 bun exact.mjs contract build app.contract --json --errors-only

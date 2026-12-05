@@ -4,6 +4,48 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- The pin look, on Android and iOS, opt-in per marker with three new marker fields:
+  - `look: "pin"` draws the marker as a rounded lozenge (26 dp/pt tall) on a 6 dp pointer, anchored at the pointer's
+    tip so the tip sits on the station's point. It holds a bolt glyph and the marker's `text`.
+  - `text` is a short label inside the pin, such as the power (`"120"`), in bold 12 sp/pt with tabular figures
+    (Android `fontFeatureSettings "tnum"`, iOS `monospacedDigitSystemFont`); trimmed and cut at 5 characters. Without
+    it the pin is a 26 dp circle with the bolt only.
+  - `accent: true` adds a 2 dp ring in the accent colour (`#2A4FE0`, night `#6F8BFF`) outside the paper outline.
+  - The status sets the fill and the glyph: free is filled `#0A7F50` (night `#2FBF7F`), busy `#F2A626` (night
+    `#FFB547`), offline is paper with a red border and a diagonal bar instead of the bolt, unknown is paper with a
+    grey dashed border. Every text colour is 4.5:1 or better on its fill. A paper outline and a soft shadow are drawn
+    into the image.
+  - The selected pin is 1.2 times larger, with a stronger shadow and its `label` underneath, still anchored at its tip.
+  - Selecting a pin pops it in: its icon scale springs from 0.82 to 1 in about 0.3 s (a damped spring, stiffness 439,
+    damping 34), on the selected placemark only, and not when animations are off (Android's animator duration scale 0,
+    iOS Reduce Motion).
+  - When any marker is a pin, clusters are pin clusters: a paper disc of 32, 38, 44 or 50 dp by count, the count
+    (`999+` above 999), and a ring whose arc in the free colour is the share of the cluster's markers that are free,
+    rounded to twelfths so images repeat.
+  - Images are shared by look, one `ImageProvider` (Android) or `UIImage` (iOS) per look, as in 0.3.1; the image
+    caches hold 256 looks instead of 96.
+- `test/kotlin.sh`: the pin arithmetic runs on a JVM, and every `android/*.kt` compiles against android.jar, MapKit's
+  classes and the part of Exact's package seam the package uses (`test/kotlin/ExactSeam.kt`), with the Kotlin compiler
+  in Gradle's cache.
+- `test/swift.sh`: the same pin arithmetic (`PinLook.swift`), checked with any host Swift toolchain.
+- `test/web.test.mjs` checks the pin colours' contrast.
+
+### Changed
+
+- The iOS map comes from the `exact-yandex-mapkit-ios` Swift package 0.4.0 (revision `716e564`), which
+  `apple/exact.json` names. It is not published yet; until it is, serve it with `apple/local-spm-mirror.sh`.
+- The interface is version 0.4.0, and the implementations declare `exact-yandex-mapkit@^0.4`. Markers without
+  `look: "pin"` are drawn exactly as in 0.3.
+
+### Not yet
+
+- The pins, pin clusters and the pop have been compiled (Android) and built for the iOS Simulator, not yet looked at
+  on a device or a simulator.
+
 ## [0.3.1] - 2026-12-04
 
 ### Fixed

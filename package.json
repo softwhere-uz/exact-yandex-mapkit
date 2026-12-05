@@ -1,7 +1,7 @@
 {
   "name": "exact-yandex-mapkit",
-  "version": "0.3.1",
-  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, status-glyph markers, text badges, logo pins, a solid or dashed route polyline, the user's location and camera fitting. Android and iOS; a static box on the web.",
+  "version": "0.4.0",
+  "description": "Yandex Maps (MapKit) for Expo Exact: a `yandex-map` package view with clustering, pin and status-glyph markers, text badges, logo pins, a solid or dashed route polyline, the user's location and camera fitting. Android and iOS; a static box on the web.",
   "license": "MIT",
   "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
   "repository": {
@@ -36,6 +36,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "bun test/web.test.mjs"
+    "test": "bun test/web.test.mjs",
+    "test:kotlin": "sh test/kotlin.sh",
+    "test:swift": "sh test/swift.sh"
   }
 }

@@ -6,6 +6,11 @@ All notable changes to this package are recorded here. The format follows
 
 ## [0.4.1] - 2026-12-05
 
+### Verified (2026-12-06, the first npm release)
+
+- On Exact `f7788c9e6`: an API 35 emulator with a real key ran 0.4.1 (`test android` 3 of 3; tiles, markers, a selected caption, night, the dashed route); an iPhone 12 (iOS 27.2.1) ran 0.4.0 with a real key (the Swift package 0.4.1 is not published yet, so 0.4.1 was not built for iOS); the web box passes `verify` (3 tests); `test/web.test.mjs`, `test/kotlin.sh` and `test/swift.sh` pass.
+- The example now pins the Swift package 0.4.1 in `Package.resolved` (it still pinned 0.4.0), and its `gradle.lockfile` gained the `androidx.window` 1.5.0 entries this Exact resolves.
+
 ### Fixed
 
 - The selected marker's caption no longer stops mid-word at 28 characters. A label that does not fit is cut to 27

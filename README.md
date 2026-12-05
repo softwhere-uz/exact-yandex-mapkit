@@ -34,6 +34,10 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 ## Status
 
+`0.4.1` fixes long captions on the selected pin (an ellipsis at a word) and draws the person's own position as a small
+dot under the pins, on Android and iOS. It is what VoltAI's app uses. What was run for this release, with the example
+on Exact `f7788c9e6`, is under [Platform support](#platform-support); the notes below are each version's own.
+
 `0.4.0` adds the pin look, opt-in per marker (`look: "pin"`), on Android and iOS; markers without it are drawn exactly as in 0.3. What was checked: the Android Kotlin compiles against android.jar, MapKit 4.45.0-lite and Exact's package seam (`test/kotlin.sh`); the iOS Swift package builds for the arm64 iOS Simulator (iPhoneSimulator 27.1 SDK) and the adapter typechecks against Exact's seam, both with a Linux Swift toolchain and the darwin Swift SDK; the pin arithmetic (cluster tiers, free share in twelfths, image keys, the pop spring) runs on the JVM and with Swift (`test/kotlin.sh`, `test/swift.sh`); `test/web.test.mjs` checks that every pin text is 4.5:1 or better on its fill. What was not: the pins and pin clusters have not been looked at on a device or simulator yet, nor the pop, nor Reduce Motion. The iOS half needs the `exact-yandex-mapkit-ios` Swift package 0.4.0, which is not published yet (see [iOS](#5-ios)).
 
 `0.3.0` adds the status-glyph marker look, logo pins, text badges, a dashed route and the camera's visible bounds, on Android and iOS, and the iOS Swift package is now published (no local mirror step). The Android example ran on an x86_64 Android 15 emulator with a real MapKit key: Yandex tiles of Tashkent, every ring style and glyph, both logo pins, the badges (a tap raised `badgePress`), the dashed estimated route, night mode, the classic markers, and `bounds` on each `cameraChange`. The iOS example built on EAS and launched on the worker's simulator, keyless (Yandex's grid), drawing the new markers, both logo pins, the route and the bounds line.
@@ -44,12 +48,12 @@ This is the Exact sibling of [expo-yandex-mapkit](https://github.com/softwhere-u
 
 | exact-yandex-mapkit | Yandex MapKit (Android) | Yandex MapKit (iOS) | Exact |
 | --- | --- | --- | --- |
-| 0.4.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the Swift package `exact-yandex-mapkit-ios` 0.4.1 (revision `e7c985640da20383bb8c68589534a4788d320742`; until its tag is published, serve it with `local-spm-mirror.sh`) | `main` at `82be4bdc`; the Android sources were also compiled against the seam of `main` at `94c10cb9` |
+| 0.4.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the Swift package `exact-yandex-mapkit-ios`: 0.4.1 (revision `e7c985640da20383bb8c68589534a4788d320742`) for 0.4.1, 0.4.0 (`716e56499ebdcbc50ded6bafa793ee357dc2170e`, published) for 0.4.0. Until the 0.4.1 tag is published, serve it with `local-spm-mirror.sh` | `main` at `f7788c9e6` (December 2026) |
 | 0.3.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, from the published Swift package `exact-yandex-mapkit-ios` 0.3.1 | `main` at `82be4bdc` |
 | 0.2.x | `com.yandex.android:maps.mobile:4.45.0-lite` | `YandexMapsMobile 4.45.0-lite`, as a Swift package | `main` at `82be4bdc` (November 2026). It needs package views, `maven` and `swiftPackages` in an implementation's `exact.json` |
 | 0.1.x | `com.yandex.android:maps.mobile:4.45.0-lite` | none | `main` at `82be4bdc` |
 
-Exact has no releases or tags. A later `main` will likely work, but only `82be4bdc` was tested. After you update Exact, run `bun exact.mjs update` and `bun exact.mjs android --write-locks` in your app.
+Exact has no releases or tags, so the package names the commit it was tested on (0.1 to 0.3 on `82be4bdc`, 0.4 on `f7788c9e6`). After you update Exact, run `bun exact.mjs update` and `bun exact.mjs android --write-locks` in your app.
 
 ## Installation
 
@@ -63,7 +67,7 @@ From your app's directory:
 
 ```sh
 bun exact.mjs add ../exact-yandex-mapkit       # a local checkout, as a file: dependency
-bun exact.mjs add exact-yandex-mapkit          # from npm, once it is published (it is not on npm yet)
+bun exact.mjs add exact-yandex-mapkit          # from npm
 ```
 
 ### 3. Configure the key
@@ -330,12 +334,20 @@ Tapping a cluster raises no event. The camera zooms in to the cluster's markers,
 
 ## Platform support
 
+What was run for 0.4, with the example on Exact `f7788c9e6` (`expo/exact` main, 2026-12-04) and a real MapKit key:
+
 | Platform | Status |
 | --- | --- |
-| Android | Implemented: Yandex MapKit 4.45.0-lite (arm64-v8a and x86_64). |
-| Web | A static box in the map's place, saying how many markers and badges and whether there is a route (or an estimated one). It raises no events. A real map (the Yandex JS API) is planned. |
-| iOS | Implemented in Swift: YandexMapsMobile 4.45.0-lite, from a Swift package that wraps Yandex's binary (see [iOS](#5-ios)). Built for the iOS Simulator on EAS and run on an iOS 26 simulator; not yet run on a phone. |
+| iOS | **Run on an iPhone 12 (iOS 27.2.1)** at **0.4.0** (the Swift package 0.4.0 is published; 0.4.1's is not yet, so 0.4.1 was not built for iOS): Yandex tiles of Tashkent, status-glyph markers and logo pins, the route, a marker tapped (selected, larger, with its label), night mode, clustering, the dashed estimated route and `cameraChange` with its bounds. The pin look itself is not in the example and was not driven on the phone. |
+| Android | **Run on an API 35 emulator (x86_64)** at **0.4.1** with a real key: `bun exact.mjs test android` passes 3 of 3 contract tests; by hand, Yandex tiles of Tashkent, the markers and logo pins, the route, a marker tapped (selected, with its caption), night mode and the dashed estimated route. The example's `gradle.lockfile` gained the `androidx.window` 1.5.0 entries Exact `f7788c9e6` resolves. |
+| Web | A static box in the map's place, saying how many markers and badges and whether there is a route (or an estimated one). It raises no events. `bun exact.mjs verify` is clean (3 tests). A real map (the Yandex JS API) is planned. |
 | macOS, Linux, Windows | Not implemented. |
+
+Host-free checks at 0.4.1: `bun test/web.test.mjs`, `sh test/kotlin.sh` (the pin arithmetic and captions on a JVM, and `android/*.kt` compiled against android.jar, MapKit and Exact's seam) and `sh test/swift.sh` (the same in Swift) all pass.
+
+| iPhone: markers and route | iPhone: night, dashed route, a selected marker | Android |
+| --- | --- | --- |
+| <img src="docs/screenshots/ios-day.png" width="200"> | <img src="docs/screenshots/ios-night.png" width="200"> | <img src="docs/screenshots/android.png" width="200"> |
 
 ## lite vs full
 

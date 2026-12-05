@@ -1,5 +1,5 @@
-// exact-yandex-mapkit on iOS: the colours and names of 0.3's marker look, shared by markers, clusters and badges. The
-// same table as android/Tokens.kt.
+// exact-yandex-mapkit on iOS: the colours and names of 0.3's marker look, shared by markers, clusters and badges, and
+// of 0.4's pin look. The same table as android/Tokens.kt.
 //
 // Hue means availability only: four status colours, each with its own glyph shape, so a colour-blind reader loses
 // nothing. Power is the ring's style, drawn in a neutral ink. The colours are fixed (Yandex's tiles do not follow the
@@ -17,6 +17,35 @@ enum Tokens {
     static let paper: ARGB = 0xFFFFFFFF
     static let nightInk: ARGB = 0xFFE8EBEF
     static let nightPaper: ARGB = 0xFF171A1F
+
+    // 0.4's pin look (PinLook.swift). Unlike 0.3's, a pin's fill says its status, so the status colours have a day and
+    // a night value, each with an ink that keeps its text at 4.5:1 or better (test/web.test.mjs checks the ratios).
+    static let pinFree: ARGB = 0xFF0A7F50
+    static let pinFreeNight: ARGB = 0xFF2FBF7F
+    static let pinFreeInk: ARGB = 0xFFFFFFFF
+    static let pinFreeInkNight: ARGB = 0xFF06130D
+    static let pinBusy: ARGB = 0xFFF2A626
+    static let pinBusyNight: ARGB = 0xFFFFB547
+    static let pinBusyInk: ARGB = 0xFF1F1300
+    static let pinOffline: ARGB = 0xFFC2412D
+    static let pinOfflineNight: ARGB = 0xFFFF6B57
+    static let pinUnknownBorder: ARGB = 0xFF8A909C
+    static let pinUnknownBorderNight: ARGB = 0xFF6C727D
+    static let pinUnknownInk: ARGB = 0xFF5B6270
+    static let pinUnknownInkNight: ARGB = 0xFFA0A6B1
+    /// The fill of an offline or unknown pin, and of a pin cluster.
+    static let pinSurface: ARGB = 0xFFFFFFFF
+    static let pinSurfaceNight: ARGB = 0xFF1E2229
+    /// The outline round every pin and pin cluster, which parts it from the tiles.
+    static let pinOutline: ARGB = 0xFFFFFFFF
+    static let pinOutlineNight: ARGB = 0xFF0B0D12
+    static let pinAccent: ARGB = 0xFF2A4FE0
+    static let pinAccentNight: ARGB = 0xFF6F8BFF
+    static let pinClusterInk: ARGB = 0xFF0B0D12
+    static let pinClusterInkNight: ARGB = 0xFFF5F6F8
+    /// A pin cluster's ring track, under the free arc.
+    static let pinTrack: ARGB = 0x260F172A
+    static let pinTrackNight: ARGB = 0x2EFFFFFF
 
     /// The ring styles, and the one a styled marker without a known `ring` gets.
     static let rings: Set<String> = ["thin", "thick", "halo", "split"]
@@ -67,6 +96,15 @@ enum Tokens {
         case "busy": return "ring"
         case "offline": return "bar"
         default: return "dashed"
+        }
+    }
+
+    /// A pin's status: `free`, `busy`, `offline` or `unknown` (also for no status), or a `#rrggbb` value as written.
+    static func pinStatus(_ status: String) -> String {
+        switch statusClass(status) {
+        case "": return "unknown"
+        case "custom": return status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        case let c: return c
         }
     }
 

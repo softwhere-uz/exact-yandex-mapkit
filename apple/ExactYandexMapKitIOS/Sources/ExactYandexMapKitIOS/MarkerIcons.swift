@@ -1,14 +1,19 @@
 // exact-yandex-mapkit on iOS: marker and cluster icons drawn in code, so the package needs no image assets. The
 // drawing, colours and sizes are those of android/MarkerIcons.kt, in points where Android uses dp.
 //
-// Two marker looks (Props.swift says which a marker gets):
+// Three marker looks (Props.swift says which a marker gets):
 // - 0.2's: a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour (`status`)
 //   at the lower right. A cluster is a disc in the ring colour of its most common kind with its count.
 // - 0.3's (Tokens.swift): a paper disc inside a neutral ink ring whose style says the power (`thin`, `thick`, `halo`,
 //   `split`), with a centre glyph in the status's colour whose shape repeats the status (`fill`, `ring`, `bar`,
 //   `dashed`). With an icon, the icon fills the ring and the glyph moves to the lower right. A cluster is a paper disc
 //   with an ink ring and its count, plus a green dot when any of its markers is free.
-// Either way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
+// - 0.4's pin (`look: "pin"`, PinLook.swift): a lozenge 26 pt tall on a 6 pt pointer whose tip is the anchor, holding
+//   a bolt and the marker's `text`. Free and busy pins are filled in their colour; offline and unknown ones are paper
+//   with a red border and a bar instead of the bolt, or a grey dashed border. A paper outline, an optional accent ring
+//   and a soft shadow are baked into the image. A cluster of pins is a paper disc sized by its count, ringed by an arc
+//   for its share of free stations.
+// Every way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
 // and a border in its tone's colour, and a pointer, drawn above its point so it clears a marker there.
 //
 // Images are cached by what they show, so a thousand markers of four ring styles and four statuses make sixteen.
@@ -44,6 +49,33 @@ final class MarkerIcons {
     private static let badgePointer: CGFloat = 5
     /// The empty space under a badge's pointer, so a badge on a marker's point sits just above the marker.
     private static let badgeGap: CGFloat = markerPt / 2 + 1
+
+    // 0.4's pin look (PinLook.swift), in points at scale 1; a selected pin is PinLook.selectedScale times this.
+    private static let pinHeight: CGFloat = 26
+    private static let pinPointer: CGFloat = 6
+    private static let pinPointerHalf: CGFloat = 5
+    private static let pinPad: CGFloat = 8
+    private static let pinGap: CGFloat = 3
+    private static let pinPt: CGFloat = 12
+    private static let pinBoltWidth: CGFloat = 8
+    private static let pinBoltHeight: CGFloat = 11
+    private static let pinOutline: CGFloat = 2
+    private static let pinBorder: CGFloat = 2
+    private static let pinAccent: CGFloat = 2
+    private static let pinClusterRing: CGFloat = 3
+    private static let pinClusterPt: CGFloat = 13
+    /// The soft shadow baked into a pin's image (offset y, blur, alpha), and the selected pin's stronger one.
+    private static let pinShadowDy: CGFloat = 1
+    private static let pinShadowBlur: CGFloat = 3
+    private static let pinShadowAlpha: CGFloat = 0.25
+    private static let pinSelectedShadowDy: CGFloat = 3
+    private static let pinSelectedShadowBlur: CGFloat = 8
+    private static let pinSelectedShadowAlpha: CGFloat = 0.30
+    /// The bolt, in a box `pinBoltWidth` by `pinBoltHeight`.
+    private static let bolt: [CGPoint] = [
+        CGPoint(x: 4.8, y: 0), CGPoint(x: 0.4, y: 6.4), CGPoint(x: 3.7, y: 6.4), CGPoint(x: 2.9, y: 11),
+        CGPoint(x: 7.6, y: 4.5), CGPoint(x: 4.3, y: 4.5), CGPoint(x: 5.6, y: 0),
+    ]
 
     /// The side an icon is decoded to: the selected marker's disc.
     static let iconPt: CGFloat = selectedPt
@@ -106,12 +138,21 @@ final class MarkerIcons {
 
     private let cache = NSCache<NSString, UIImage>()
 
-    init() { cache.countLimit = 96 }
+    // Room for every look of a map: pins multiply statuses by texts and accent, pin clusters tiers by counts and shares.
+    init() { cache.countLimit = 256 }
 
     /// The marker's image; its anchor is the disc's centre, which `anchorY` gives as a fraction of the height.
     /// `icon` is the marker's decoded icon, or nil while it loads (or when it has none).
     func marker(_ spec: MarkerSpec, selected: Bool, night: Bool, icon: UIImage? = nil) -> UIImage {
         let label = selected ? String(spec.label.prefix(Self.labelMax)) : ""
+        if spec.pin {
+            let status = Tokens.pinStatus(spec.status)
+            let key = PinLook.pinKey(status: status, text: spec.text, accent: spec.accent, selected: selected, night: night, label: label) as NSString
+            if let hit = cache.object(forKey: key) { return hit }
+            let image = drawPin(status: status, value: spec.text, accent: spec.accent, selected: selected, night: night, caption: label)
+            cache.setObject(image, forKey: key)
+            return image
+        }
         if spec.styled {
             let ring = Tokens.ring(spec.ring), glyph = Tokens.glyph(spec.glyph, status: spec.status), tone = Tokens.tone(spec.status)
             let key = "s|\(ring)|\(glyph)|\(tone)|\(selected)|\(night)|\(label)|\(icon != nil ? spec.icon : "")" as NSString
@@ -124,6 +165,29 @@ final class MarkerIcons {
         let key = "m|\(ring)|\(status.map { String($0) } ?? "-")|\(selected)|\(night)|\(label)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         let image = drawMarker(ring: ring, status: status, selected: selected, night: night, label: label)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// Where `spec`'s marker is anchored on its point, as a fraction of its image's height: a pin's pointer tip, or
+    /// the disc's centre.
+    func anchor(_ spec: MarkerSpec, selected: Bool) -> CGFloat {
+        let hasLabel = selected && !spec.label.isEmpty
+        return spec.pin ? pinAnchorY(selected: selected, hasLabel: hasLabel) : anchorY(selected: selected, hasLabel: hasLabel)
+    }
+
+    /// Where a pin's pointer tip sits in its image, as a fraction of its height.
+    func pinAnchorY(selected: Bool, hasLabel: Bool) -> CGFloat {
+        let rows = pinRows(selected: selected, hasLabel: hasLabel)
+        return rows.tip / rows.height
+    }
+
+    /// A pin cluster: paper, the count, and a ring whose arc is the free share, in twelfths (`PinLook.share12`). Its
+    /// anchor is the centre.
+    func pinCluster(count: Int, share12: Int, night: Bool) -> UIImage {
+        let key = PinLook.clusterKey(count: count, share12: share12, night: night) as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let image = drawPinCluster(count: count, share12: share12, night: night)
         cache.setObject(image, forKey: key)
         return image
     }
@@ -348,6 +412,220 @@ final class MarkerIcons {
                 Self.fillCircle(cg, dx, dy, dot + 1.5, paper)
                 Self.fillCircle(cg, dx, dy, dot, Tokens.free)
             }
+        }
+    }
+
+    // MARK: 0.4's pin look
+
+    /// A pin image's rows, in points: where the lozenge starts (`top`), the pointer's tip (`tip`, the anchor), the
+    /// selected label's top, and the image's height. Room for the accent ring is always kept, so the anchor depends
+    /// only on selection and label.
+    private struct PinRows {
+        let scale: CGFloat, margin: CGFloat, side: CGFloat, top: CGFloat, tip: CGFloat, labelTop: CGFloat
+        let height: CGFloat, blur: CGFloat, dy: CGFloat, alpha: CGFloat
+    }
+
+    private func pinRows(selected: Bool, hasLabel: Bool) -> PinRows {
+        let s = selected ? CGFloat(PinLook.selectedScale) : 1
+        let blur = selected ? Self.pinSelectedShadowBlur : Self.pinShadowBlur
+        let dy = selected ? Self.pinSelectedShadowDy : Self.pinShadowDy
+        let margin = (Self.pinOutline + Self.pinAccent) * s
+        let side = blur + 1 + margin
+        let tip = side + (Self.pinHeight + Self.pinPointer) * s
+        let labelTop = tip + margin + 2
+        var bottom = tip + margin + blur + dy + 1
+        if hasLabel { bottom = max(bottom, labelTop + labelHeight) }
+        return PinRows(scale: s, margin: margin, side: side, top: side, tip: tip, labelTop: labelTop, height: bottom.rounded(.up),
+                       blur: blur, dy: dy, alpha: selected ? Self.pinSelectedShadowAlpha : Self.pinShadowAlpha)
+    }
+
+    /// A pin's fill, ink (bolt and text), border and glyph, by status: the fill and the glyph both differ, so the
+    /// status is never colour alone.
+    private struct PinInk {
+        let fill: ARGB, ink: ARGB, border: ARGB?, dashed: Bool, bar: Bool
+    }
+
+    private static func pinInk(_ status: String, night: Bool) -> PinInk {
+        let surface = night ? Tokens.pinSurfaceNight : Tokens.pinSurface
+        switch status {
+        case "free":
+            return PinInk(fill: night ? Tokens.pinFreeNight : Tokens.pinFree, ink: night ? Tokens.pinFreeInkNight : Tokens.pinFreeInk,
+                          border: nil, dashed: false, bar: false)
+        case "busy":
+            return PinInk(fill: night ? Tokens.pinBusyNight : Tokens.pinBusy, ink: Tokens.pinBusyInk, border: nil, dashed: false, bar: false)
+        case "offline":
+            let red = night ? Tokens.pinOfflineNight : Tokens.pinOffline
+            return PinInk(fill: surface, ink: red, border: red, dashed: false, bar: true)
+        case "unknown":
+            return PinInk(fill: surface, ink: night ? Tokens.pinUnknownInkNight : Tokens.pinUnknownInk,
+                          border: night ? Tokens.pinUnknownBorderNight : Tokens.pinUnknownBorder, dashed: true, bar: false)
+        default:
+            // A `#rrggbb` status fills the pin, with a dark or a white ink by its lightness.
+            guard let c = parseColor(status) else { return pinInk("unknown", night: night) }
+            let light = (0.299 * Double((c >> 16) & 0xFF) + 0.587 * Double((c >> 8) & 0xFF) + 0.114 * Double(c & 0xFF)) / 255 > 0.6
+            return PinInk(fill: c, ink: light ? Tokens.pinClusterInk : 0xFFFFFFFF, border: nil, dashed: false, bar: false)
+        }
+    }
+
+    /// A pin: a lozenge `pinHeight` tall (a circle without text) on a pointer, its tip at `PinRows.tip`.
+    private func drawPin(status: String, value: String, accent: Bool, selected: Bool, night: Bool, caption: String) -> UIImage {
+        let rows = pinRows(selected: selected, hasLabel: !caption.isEmpty)
+        let u = rows.scale
+        let h = Self.pinHeight * u
+        // Bold, with tabular figures so "120" and "111" are as wide.
+        let font = UIFont.monospacedDigitSystemFont(ofSize: Self.pinPt * u, weight: .bold)
+        let textW = value.isEmpty ? 0 : (value as NSString).size(withAttributes: [.font: font]).width
+        let boltW = Self.pinBoltWidth * u
+        let content = value.isEmpty ? boltW : boltW + Self.pinGap * u + textW
+        let w = value.isEmpty ? h : max(h, content + 2 * Self.pinPad * u)
+        let captionFont = UIFont.boldSystemFont(ofSize: Self.labelPt)
+        let captionW = caption.isEmpty ? 0 : (caption as NSString).size(withAttributes: [.font: captionFont]).width + 12
+        let size = CGSize(width: max(w + 2 * rows.side, captionW).rounded(.up), height: rows.height)
+        let look = Self.pinInk(status, night: night)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let cx = size.width / 2
+            let shape = Self.pinPath(left: cx - w / 2, top: rows.top, width: w, height: h,
+                                     half: Self.pinPointerHalf * u, pointer: Self.pinPointer * u)
+            shape.lineJoinStyle = .round
+            let outline = Self.pinOutline * u
+            // The accent ring, then the paper outline: the shape filled and stroked round its edge. The outermost casts
+            // the shadow.
+            cg.setShadow(offset: CGSize(width: 0, height: rows.dy), blur: rows.blur, color: UIColor(white: 0, alpha: rows.alpha).cgColor)
+            if accent {
+                Self.halo(cg, shape, night ? Tokens.pinAccentNight : Tokens.pinAccent, width: 2 * (outline + Self.pinAccent * u))
+                cg.setShadow(offset: .zero, blur: 0, color: nil)
+            }
+            Self.halo(cg, shape, night ? Tokens.pinOutlineNight : Tokens.pinOutline, width: 2 * outline)
+            cg.setShadow(offset: .zero, blur: 0, color: nil)
+            Self.color(look.fill).setFill()
+            shape.fill()
+            if let border = look.border {
+                Self.color(border).setStroke()
+                shape.lineWidth = Self.pinBorder * u
+                if look.dashed { shape.setLineDash([3.5 * u, 2.5 * u], count: 2, phase: 0) }
+                shape.stroke()
+                shape.setLineDash(nil, count: 0, phase: 0)
+            }
+            let cy = rows.top + h / 2
+            let gx = cx - content / 2
+            if look.bar {
+                Self.drawPinBar(cg, x: gx, cy: cy, u: u, look.ink)
+            } else {
+                Self.drawBolt(cg, x: gx, cy: cy, u: u, look.ink)
+            }
+            if !value.isEmpty {
+                // Android centres the text on its font's ascent and descent; UIKit draws from the line's top.
+                let baseline = cy + (font.ascender + font.descender) / 2
+                (value as NSString).draw(at: CGPoint(x: gx + boltW + Self.pinGap * u, y: baseline - font.ascender),
+                                         withAttributes: [.font: font, .foregroundColor: Self.color(look.ink)])
+            }
+            if !caption.isEmpty { Self.drawLabel(caption, cx: cx, disc: rows.labelTop, night: night) }
+        }
+    }
+
+    /// `shape` filled and stroked `width` wide in one transparency layer, so an outline grows it outward evenly and
+    /// casts a single shadow.
+    private static func halo(_ cg: CGContext, _ shape: UIBezierPath, _ argb: ARGB, width: CGFloat) {
+        cg.beginTransparencyLayer(auxiliaryInfo: nil)
+        let c = color(argb)
+        c.setFill()
+        c.setStroke()
+        shape.lineWidth = width
+        shape.fill()
+        shape.stroke()
+        cg.endTransparencyLayer()
+    }
+
+    /// The lozenge (radius h/2) and its pointer as one outline, so a border or an outline runs round both without a
+    /// seam. The pointer's base is 2·`half` wide; where it is wider than the lozenge's flat bottom (a circle), its
+    /// corners sit on the round ends. As android/MarkerIcons.kt's `pinPath`.
+    private static func pinPath(left: CGFloat, top: CGFloat, width w: CGFloat, height h: CGFloat, half: CGFloat, pointer: CGFloat) -> UIBezierPath {
+        let r = h / 2, cx = left + w / 2, cy = top + r, xl = left + r, xr = left + w - r, bottom = top + h
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: xl, y: top))
+        path.addLine(to: CGPoint(x: xr, y: top))
+        let bx = cx + half
+        if bx <= xr {
+            path.addArc(withCenter: CGPoint(x: xr, y: cy), radius: r, startAngle: -CGFloat.pi / 2, endAngle: CGFloat.pi / 2, clockwise: true)
+            path.addLine(to: CGPoint(x: bx, y: bottom))
+        } else {
+            let dx = bx - xr, dy = max(0, r * r - dx * dx).squareRoot()
+            path.addArc(withCenter: CGPoint(x: xr, y: cy), radius: r, startAngle: -CGFloat.pi / 2, endAngle: atan2(dy, dx), clockwise: true)
+        }
+        path.addLine(to: CGPoint(x: cx, y: bottom + pointer))
+        let lx = cx - half
+        if lx >= xl {
+            path.addLine(to: CGPoint(x: lx, y: bottom))
+            path.addLine(to: CGPoint(x: xl, y: bottom))
+            path.addArc(withCenter: CGPoint(x: xl, y: cy), radius: r, startAngle: CGFloat.pi / 2, endAngle: CGFloat.pi * 1.5, clockwise: true)
+        } else {
+            let dx = xl - lx, dy = max(0, r * r - dx * dx).squareRoot()
+            path.addLine(to: CGPoint(x: lx, y: cy + dy))
+            path.addArc(withCenter: CGPoint(x: xl, y: cy), radius: r, startAngle: CGFloat.pi - atan2(dy, dx), endAngle: CGFloat.pi * 1.5, clockwise: true)
+        }
+        path.close()
+        return path
+    }
+
+    /// The bolt glyph, its box's left edge at `x` and vertical centre at `cy`.
+    private static func drawBolt(_ cg: CGContext, x: CGFloat, cy: CGFloat, u: CGFloat, _ argb: ARGB) {
+        let top = cy - pinBoltHeight * u / 2
+        cg.setFillColor(color(argb).cgColor)
+        cg.beginPath()
+        for (i, p) in bolt.enumerated() {
+            let q = CGPoint(x: x + p.x * u, y: top + p.y * u)
+            if i == 0 { cg.move(to: q) } else { cg.addLine(to: q) }
+        }
+        cg.closePath()
+        cg.fillPath()
+    }
+
+    /// An offline pin's glyph in the bolt's place: a short diagonal bar.
+    private static func drawPinBar(_ cg: CGContext, x: CGFloat, cy: CGFloat, u: CGFloat, _ argb: ARGB) {
+        let top = cy - pinBoltHeight * u / 2
+        cg.setStrokeColor(color(argb).cgColor)
+        cg.setLineWidth(2 * u)
+        cg.setLineCap(.round)
+        cg.setLineDash(phase: 0, lengths: [])
+        cg.move(to: CGPoint(x: x + 1.5 * u, y: top + 9.5 * u))
+        cg.addLine(to: CGPoint(x: x + 6.5 * u, y: top + 1.5 * u))
+        cg.strokePath()
+        cg.setLineCap(.butt)
+    }
+
+    private func drawPinCluster(count: Int, share12: Int, night: Bool) -> UIImage {
+        let dia = CGFloat(PinLook.clusterDiameter(count))
+        let outline = Self.pinOutline, blur = Self.pinShadowBlur, dy = Self.pinShadowDy
+        // The same room on every side, so the image's centre (the default anchor) is the disc's.
+        let side = (dia + 2 * (outline + blur + dy + 1)).rounded(.up)
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let c = side / 2, r = dia / 2
+            cg.setShadow(offset: CGSize(width: 0, height: dy), blur: blur, color: UIColor(white: 0, alpha: Self.pinShadowAlpha).cgColor)
+            Self.fillCircle(cg, c, c, r + outline, night ? Tokens.pinOutlineNight : Tokens.pinOutline)
+            cg.setShadow(offset: .zero, blur: 0, color: nil)
+            Self.fillCircle(cg, c, c, r, night ? Tokens.pinSurfaceNight : Tokens.pinSurface)
+            let ring = Self.pinClusterRing
+            cg.setLineDash(phase: 0, lengths: [])
+            cg.setLineCap(.butt)
+            Self.strokeCircle(cg, c, c, r, ring, night ? Tokens.pinTrackNight : Tokens.pinTrack)
+            if share12 > 0 {
+                let arc = UIBezierPath(arcCenter: CGPoint(x: c, y: c), radius: r - ring / 2, startAngle: -CGFloat.pi / 2,
+                                       endAngle: -CGFloat.pi / 2 + 2 * CGFloat.pi * CGFloat(share12) / 12, clockwise: true)
+                arc.lineWidth = ring
+                arc.lineCapStyle = .butt
+                Self.color(night ? Tokens.pinFreeNight : Tokens.pinFree).setStroke()
+                arc.stroke()
+            }
+            let label = PinLook.countLabel(count)
+            let font = UIFont.monospacedDigitSystemFont(ofSize: Self.pinClusterPt, weight: .bold)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font,
+                                                        .foregroundColor: Self.color(night ? Tokens.pinClusterInkNight : Tokens.pinClusterInk)]
+            let width = (label as NSString).size(withAttributes: attrs).width
+            let baseline = c + (font.ascender + font.descender) / 2
+            (label as NSString).draw(at: CGPoint(x: c - width / 2, y: baseline - font.ascender), withAttributes: attrs)
         }
     }
 

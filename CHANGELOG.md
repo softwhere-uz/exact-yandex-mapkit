@@ -4,6 +4,20 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-05
+
+### Fixed
+
+- The selected marker's caption no longer stops mid-word at 28 characters. A label that does not fit is cut to 27
+  characters (graphemes, so an accent or an emoji is never split), back to the last space when that keeps at least
+  half of it, without trailing punctuation, and ends with "…". Runs of space become one. Android and iOS share the
+  rule (`PinLook.caption`), and `test/kotlin.sh` and `test/swift.sh` check it against the same table.
+- The person's own position no longer covers the pins near it. MapKit's large 3D arrow (or pin) is redrawn as a
+  small flat dot, 14 dp/pt of blue in a 3 dp/pt paper ring with a soft shadow (night: a lighter blue on a dark ring),
+  under the markers (`zIndex` −10), with a faint accuracy circle and no outline. Android and iOS.
+- The iOS half needs the Swift package `exact-yandex-mapkit-ios` 0.4.1 (revision
+  `e7c985640da20383bb8c68589534a4788d320742`).
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

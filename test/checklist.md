@@ -37,6 +37,13 @@ bun exact.mjs agent android tree "screenshot .exact/map.png"
    "Estimated route" turns the route grey, thin and dashed. "Classic markers"
    brings back 0.2's category rings and status dots. Clusters of 0.3 markers are
    paper discs with an ink ring and a green dot when one of them is free.
+5b. **0.4 pins.** With markers that set `look: "pin"` (some with `text`, one with `accent`, one of each status):
+   free and busy pins are filled green and amber with a bolt and the text; offline is paper with a red border and
+   a bar; unknown is paper with a grey dashed border. The pointer's tip sits on the station's point at every zoom.
+   Tap one: it grows 1.2 times with its label underneath and pops in (a quick spring, no visible jump at the end);
+   with animations off (Android: Remove animations; iOS: Reduce Motion) it appears at once. Zoom out: clusters are
+   paper discs that grow with their count, with a green arc for the free share. Switch to night: every colour turns
+   to its night value and the outline turns dark.
 6. **Lifecycle.** Leave the app and come back, then rotate the phone. The map
    keeps drawing (MapKit's onStop and onStart).
 

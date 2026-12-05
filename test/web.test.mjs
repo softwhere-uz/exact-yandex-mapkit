@@ -87,6 +87,22 @@ const camel = (snake) => snake.toLowerCase().replace(/_([a-z])/g, (_, c) => c.to
 const kColours = Object.fromEntries([...kotlin.matchAll(/const val (\w+) = (0x[0-9A-F]{8})\.toInt\(\)/g)].map(([, k, v]) => [camel(k), v]));
 const sColours = Object.fromEntries([...swift.matchAll(/static let (\w+): ARGB = (0x[0-9A-F]{8})/g)].map(([, k, v]) => [k, v]));
 check('Kotlin and Swift draw the same colours', Object.keys(kColours).length >= 9 && JSON.stringify(kColours, Object.keys(kColours).sort()) === JSON.stringify(sColours, Object.keys(kColours).sort()), { kColours, sColours });
+// 0.4's pins keep their text legible: each fill with its ink at 4.5:1 or better (WCAG AA), by day and by night.
+const rgb = (k) => parseInt(kColours[k].slice(4), 16);
+const luminance = (c) => {
+  const [r, g, b] = [c >> 16, (c >> 8) & 255, c & 255].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const legible = [['pinFree', 'pinFreeInk'], ['pinFreeNight', 'pinFreeInkNight'], ['pinBusy', 'pinBusyInk'], ['pinBusyNight', 'pinBusyInk'],
+  ['pinSurface', 'pinOffline'], ['pinSurfaceNight', 'pinOfflineNight'], ['pinSurface', 'pinUnknownInk'], ['pinSurfaceNight', 'pinUnknownInkNight'],
+  ['pinSurface', 'pinClusterInk'], ['pinSurfaceNight', 'pinClusterInkNight']];
+const faint = legible.map(([fill, ink]) => [fill, ink, kColours[fill] && kColours[ink] ? contrast(fill, ink).toFixed(2) : 'missing'])
+  .filter(([, , r]) => !(Number(r) >= 4.5));
+check('pin text is 4.5:1 or better on its fill, day and night', faint.length === 0, faint);
 const pairs = (text) => [...text.matchAll(/"(\w+)"\s*(?:to|:)\s*"(\w+)"/g)].map(([, a, b]) => `${a}=${b}`).sort().join(',');
 check('Kotlin and Swift read the same status names', pairs(kotlin) !== '' && pairs(kotlin) === pairs(swift), [pairs(kotlin), pairs(swift)]);
 const sets = (text) => [...text.matchAll(/(?:setOf|Set<String> = \[)\(?([^)\]]+)/g)].map(([, list]) => list.replace(/\s/g, '')).join('|');

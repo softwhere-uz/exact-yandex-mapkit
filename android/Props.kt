@@ -2,8 +2,8 @@
 //
 // Exact hands a package view its props as a JSONObject whose values may be strings, numbers or bools (a Contract
 // number can arrive as "12" or 12), so every read here is lenient: a value that does not parse is absent, never a
-// crash. `markers` is a JSON array of {id, lat, lng, kind, status, label, ring, glyph, icon}; `badges` is a JSON array of
-// {id, lat, lng, text, tone}. An entry without an id or finite coordinates is skipped, as is a repeated id.
+// crash. `markers` is a JSON array of {id, lat, lng, kind, status, label, ring, glyph, icon, look, text, accent};
+// `badges` is a JSON array of {id, lat, lng, text, tone}. An entry without an id or finite coordinates is skipped, as is a repeated id.
 package uz.softwhere.exactyandexmapkit
 
 import org.json.JSONArray
@@ -11,7 +11,8 @@ import org.json.JSONObject
 
 /** One marker the app placed. `label` is read aloud and drawn under the selected marker.
  *
- * Two looks. A marker with none of `ring`, `glyph` and `icon` keeps 0.2's: a ring in `kind`'s colour and a dot in
+ * A marker with `look: "pin"` is drawn in 0.4's pin look (PinLook.kt): a lozenge on a pointer, filled by `status`,
+ * with a bolt, its `text` and, with `accent`, an accent ring. Otherwise, two looks. A marker with none of `ring`, `glyph` and `icon` keeps 0.2's: a ring in `kind`'s colour and a dot in
  * `status`'s. A marker with any of them is drawn in 0.3's: a neutral ring whose style is `ring`
  * (`thin|thick|halo|split`), a centre glyph whose shape is `glyph` (`fill|ring|bar|dashed`, by default the status's
  * own) in `status`'s colour, and, with `icon` (a `data:` or `https:` image), that image inside the ring. */
@@ -25,9 +26,18 @@ data class MarkerSpec(
     val ring: String = "",
     val glyph: String = "",
     val icon: String = "",
+    /** `pin` for 0.4's pin look; anything else keeps the 0.2 or 0.3 look. */
+    val look: String = "",
+    /** The pin's short text, such as a power ("120"): trimmed, at most PinLook.TEXT_MAX characters. */
+    val text: String = "",
+    /** The pin's accent ring (ultra-fast chargers). */
+    val accent: Boolean = false,
 ) {
+    /** Drawn in 0.4's pin look, which wins over 0.3's fields (`ring`, `glyph` and `icon` are then not drawn). */
+    val pin: Boolean get() = look == PinLook.LOOK
+
     /** Drawn in 0.3's look. */
-    val styled: Boolean get() = ring.isNotEmpty() || glyph.isNotEmpty() || icon.isNotEmpty()
+    val styled: Boolean get() = !pin && (ring.isNotEmpty() || glyph.isNotEmpty() || icon.isNotEmpty())
 }
 
 /** One text badge: a small unclustered pill above a point, its dot and border in `tone`'s colour. */
@@ -112,7 +122,8 @@ data class MapProps(
                 val lng = o.number("lng")
                 if (id.isEmpty() || lat == null || lng == null || !seen.add(id)) continue
                 out += MarkerSpec(id, lat, lng, o.text("kind"), o.text("status"), o.text("label"),
-                    o.text("ring").trim().lowercase(), o.text("glyph").trim().lowercase(), o.text("icon").trim())
+                    o.text("ring").trim().lowercase(), o.text("glyph").trim().lowercase(), o.text("icon").trim(),
+                    o.text("look").trim().lowercase(), PinLook.text(o.text("text")), o.flag("accent") ?: false)
             }
             return out
         }

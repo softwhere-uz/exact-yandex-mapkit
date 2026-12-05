@@ -1,13 +1,18 @@
 // exact-yandex-mapkit on Android: marker and cluster icons drawn in code, so a package needs no image assets.
 //
-// Two marker looks (Props.kt says which a marker gets):
+// Three marker looks (Props.kt says which a marker gets):
 // - 0.2's: a white disc inside a ring in its category's colour (`kind`), with a dot in its status's colour (`status`)
 //   at the lower right. A cluster is a disc in the ring colour of its most common kind with its count.
 // - 0.3's (Tokens.kt): a paper disc inside a neutral ink ring whose style says the power (`thin`, `thick`, `halo`,
 //   `split`), with a centre glyph in the status's colour whose shape repeats the status (`fill`, `ring`, `bar`,
 //   `dashed`). With an icon, the icon fills the ring and the glyph moves to the lower right. A cluster is a paper disc
 //   with an ink ring and its count, plus a green dot when any of its markers is free.
-// Either way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
+// - 0.4's pin (`look: "pin"`, PinLook.kt): a lozenge 26 dp tall on a 6 dp pointer whose tip is the anchor, holding a
+//   bolt and the marker's `text`. Free and busy pins are filled in their colour; offline and unknown ones are paper
+//   with a red border and a bar instead of the bolt, or a grey dashed border. A paper outline, an optional accent
+//   ring and a soft shadow are baked into the bitmap. A cluster of pins is a paper disc sized by its count, ringed by
+//   an arc for its share of free stations.
+// Every way the selected marker is larger and carries its `label` underneath. A badge is a paper pill with a dot
 // and a border in its tone's colour, and a pointer, drawn above its point so it clears a marker there.
 //
 // Bitmaps are cached by what they show, so a thousand markers of four ring styles and four statuses make sixteen.
@@ -30,7 +35,10 @@ import android.graphics.Typeface
 import android.util.LruCache
 import com.yandex.runtime.image.ImageProvider
 import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.sqrt
 
 class MarkerIcons(private val density: Float) {
     companion object {
@@ -61,6 +69,31 @@ class MarkerIcons(private val density: Float) {
 
         /** The empty space under a badge's pointer, so a badge on a marker's point sits just above the marker. */
         private const val BADGE_GAP_DP = MARKER_DP / 2f + 1f
+
+        // 0.4's pin look (PinLook.kt), in dp and sp at scale 1; a selected pin is PinLook.SELECTED_SCALE times this.
+        private const val PIN_H_DP = 26f
+        private const val PIN_POINTER_DP = 6f
+        private const val PIN_POINTER_HALF_DP = 5f
+        private const val PIN_PAD_DP = 8f
+        private const val PIN_GAP_DP = 3f
+        private const val PIN_SP = 12f
+        private const val PIN_BOLT_W_DP = 8f
+        private const val PIN_BOLT_H_DP = 11f
+        private const val PIN_OUTLINE_DP = 2f
+        private const val PIN_BORDER_DP = 2f
+        private const val PIN_ACCENT_DP = 2f
+        private const val PIN_CLUSTER_RING_DP = 3f
+        private const val PIN_CLUSTER_SP = 13f
+        /** The soft shadow baked into a pin's bitmap (offset y, blur, alpha), and the selected pin's stronger one. */
+        private const val PIN_SHADOW_DY = 1f
+        private const val PIN_SHADOW_BLUR = 3f
+        private const val PIN_SHADOW_ALPHA = 0.25f
+        private const val PIN_SELECTED_SHADOW_DY = 3f
+        private const val PIN_SELECTED_SHADOW_BLUR = 8f
+        private const val PIN_SELECTED_SHADOW_ALPHA = 0.30f
+
+        /** The bolt, in a box [PIN_BOLT_W_DP] by [PIN_BOLT_H_DP] (x, y pairs). */
+        private val BOLT = floatArrayOf(4.8f, 0f, 0.4f, 6.4f, 3.7f, 6.4f, 2.9f, 11f, 7.6f, 4.5f, 4.3f, 4.5f, 5.6f, 0f)
 
         /** The side an icon is decoded to: the selected marker's disc. */
         const val ICON_DP = SELECTED_DP
@@ -97,14 +130,22 @@ class MarkerIcons(private val density: Float) {
         }
     }
 
-    private val cache = LruCache<String, Bitmap>(96)
-    private val providers = LruCache<String, ImageProvider>(96)
+    // Room for every look of a map: pins multiply statuses by texts and accent, pin clusters tiers by counts and shares.
+    private val cache = LruCache<String, Bitmap>(256)
+    private val providers = LruCache<String, ImageProvider>(256)
     private var serial = 0
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    /** A pin's text and a pin cluster's count: bold, with tabular figures so "120" and "111" are as wide. */
+    private val pinText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT; typeface = Typeface.DEFAULT_BOLD; fontFeatureSettings = "tnum"
+    }
+    /** A shape filled and stroked at once, so an outline grows it outward evenly and casts a single shadow. */
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL_AND_STROKE; strokeJoin = Paint.Join.ROUND }
 
-    /** The marker's bitmap; its anchor is the disc's centre, which [anchorY] gives as a fraction of the height.
+    /** The marker's bitmap; its anchor is the disc's centre, which [anchorY] gives as a fraction of the height (a
+     * pin's is its pointer's tip: [anchor]).
      * `icon` is the marker's decoded icon, or null while it loads (or when it has none). */
     fun marker(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap? = null): Bitmap {
         val key = markerKey(spec, selected, night, icon)
@@ -117,6 +158,7 @@ class MarkerIcons(private val density: Float) {
 
     private fun markerKey(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): String {
         val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        if (spec.pin) return PinLook.pinKey(Tokens.pinStatus(spec.status), spec.text, spec.accent, selected, night, label)
         if (spec.styled) {
             val ring = Tokens.ring(spec.ring)
             val glyph = Tokens.glyph(spec.glyph, spec.status)
@@ -128,6 +170,7 @@ class MarkerIcons(private val density: Float) {
 
     private fun drawLook(spec: MarkerSpec, selected: Boolean, night: Boolean, icon: Bitmap?): Bitmap {
         val label = if (selected) spec.label.take(LABEL_MAX) else ""
+        if (spec.pin) return drawPin(Tokens.pinStatus(spec.status), spec.text, spec.accent, selected, night, label)
         if (spec.styled) return drawStyled(Tokens.ring(spec.ring), Tokens.glyph(spec.glyph, spec.status), Tokens.tone(spec.status),
             selected, night, label, icon)
         return drawMarker(kindColor(spec.kind), statusColor(spec.status), selected, night, label)
@@ -157,6 +200,23 @@ class MarkerIcons(private val density: Float) {
     /** [badge] as MapKit's image. */
     fun badgeImage(text: String, tone: String, night: Boolean): ImageProvider =
         provider("b|$text|${Tokens.tone(tone)}|$night") { badge(text, tone, night) }
+
+    /** Where `spec`'s marker is anchored on its point, as a fraction of its bitmap's height: a pin's pointer tip, or
+     * the disc's centre. */
+    fun anchor(spec: MarkerSpec, selected: Boolean): Float {
+        val hasLabel = selected && spec.label.isNotEmpty()
+        return if (spec.pin) pinRows(selected, hasLabel).let { it.tip / it.height } else anchorY(selected, hasLabel)
+    }
+
+    /** A pin cluster: paper, the count, and a ring whose arc is the free share, in twelfths ([PinLook.share12]). */
+    fun pinCluster(count: Int, share12: Int, night: Boolean): Bitmap {
+        val key = PinLook.clusterKey(count, share12, night)
+        return cache.get(key) ?: drawPinCluster(count, share12, night).also { cache.put(key, it) }
+    }
+
+    /** [pinCluster] as MapKit's image. Its anchor is the centre. */
+    fun pinClusterImage(count: Int, share12: Int, night: Boolean): ImageProvider =
+        provider(PinLook.clusterKey(count, share12, night)) { pinCluster(count, share12, night) }
 
     /** Where the disc's centre sits in [marker]'s bitmap, as a fraction of its height. */
     fun anchorY(selected: Boolean, hasLabel: Boolean): Float {
@@ -405,6 +465,210 @@ class MarkerIcons(private val density: Float) {
         text.textAlign = Paint.Align.LEFT
         canvas.drawText(label, pill.left + pad + dot + gap, pill.centerY() - (text.descent() + text.ascent()) / 2f, text)
         text.textAlign = Paint.Align.CENTER
+        return bitmap
+    }
+
+    // MARK: 0.4's pin look
+
+    /** A pin bitmap's rows, in px: where the lozenge starts ([top]), the pointer's tip ([tip], the anchor), the
+     * selected label's top, and the bitmap's height. Room for the accent ring is always kept, so the anchor depends
+     * only on selection and label. */
+    private class PinRows(val scale: Float, val margin: Float, val side: Float, val top: Float, val tip: Float,
+                          val labelTop: Float, val height: Int, val blur: Float, val dy: Float, val shadow: Int)
+
+    private fun pinRows(selected: Boolean, hasLabel: Boolean): PinRows {
+        val d = density
+        val s = if (selected) PinLook.SELECTED_SCALE else 1f
+        val blur = (if (selected) PIN_SELECTED_SHADOW_BLUR else PIN_SHADOW_BLUR) * d
+        val dy = (if (selected) PIN_SELECTED_SHADOW_DY else PIN_SHADOW_DY) * d
+        val alpha = if (selected) PIN_SELECTED_SHADOW_ALPHA else PIN_SHADOW_ALPHA
+        val margin = (PIN_OUTLINE_DP + PIN_ACCENT_DP) * s * d
+        val side = blur + d + margin
+        val top = side
+        val tip = top + (PIN_H_DP + PIN_POINTER_DP) * s * d
+        val labelTop = tip + margin + 2 * d
+        var bottom = tip + margin + blur + dy + d
+        if (hasLabel) bottom = maxOf(bottom, labelTop + labelHeight())
+        return PinRows(s, margin, side, top, tip, labelTop, ceil(bottom).toInt(), blur, dy, withAlpha(Color.BLACK, alpha))
+    }
+
+    /** A pin's fill, ink (bolt and text), border and glyph, by status: the fill and the glyph both differ, so the
+     * status is never colour alone. */
+    private class PinInk(val fill: Int, val ink: Int, val border: Int?, val dashed: Boolean, val bar: Boolean)
+
+    private fun pinInk(status: String, night: Boolean): PinInk {
+        val surface = if (night) Tokens.PIN_SURFACE_NIGHT else Tokens.PIN_SURFACE
+        return when (status) {
+            "free" -> PinInk(if (night) Tokens.PIN_FREE_NIGHT else Tokens.PIN_FREE,
+                if (night) Tokens.PIN_FREE_INK_NIGHT else Tokens.PIN_FREE_INK, null, false, false)
+            "busy" -> PinInk(if (night) Tokens.PIN_BUSY_NIGHT else Tokens.PIN_BUSY, Tokens.PIN_BUSY_INK, null, false, false)
+            "offline" -> {
+                val red = if (night) Tokens.PIN_OFFLINE_NIGHT else Tokens.PIN_OFFLINE
+                PinInk(surface, red, red, false, true)
+            }
+            "unknown" -> PinInk(surface, if (night) Tokens.PIN_UNKNOWN_INK_NIGHT else Tokens.PIN_UNKNOWN_INK,
+                if (night) Tokens.PIN_UNKNOWN_BORDER_NIGHT else Tokens.PIN_UNKNOWN_BORDER, true, false)
+            else -> {
+                // A `#rrggbb` status fills the pin, with a dark or a white ink by its lightness.
+                val c = runCatching { Color.parseColor(status) }.getOrNull() ?: return pinInk("unknown", night)
+                val light = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255 > 0.6
+                PinInk(c, if (light) Tokens.PIN_CLUSTER_INK else Color.WHITE, null, false, false)
+            }
+        }
+    }
+
+    /** A pin: a lozenge [PIN_H_DP] tall (a circle without text) on a pointer, its tip at [PinRows.tip]. */
+    private fun drawPin(status: String, value: String, accent: Boolean, selected: Boolean, night: Boolean, caption: String): Bitmap {
+        val rows = pinRows(selected, caption.isNotEmpty())
+        val u = rows.scale * density
+        val h = PIN_H_DP * u
+        pinText.textSize = PIN_SP * u
+        val textW = if (value.isEmpty()) 0f else pinText.measureText(value)
+        val boltW = PIN_BOLT_W_DP * u
+        val content = if (value.isEmpty()) boltW else boltW + PIN_GAP_DP * u + textW
+        val w = if (value.isEmpty()) h else maxOf(h, content + 2 * PIN_PAD_DP * u)
+        text.textSize = LABEL_SP * density
+        val captionW = if (caption.isEmpty()) 0f else text.measureText(caption) + 12 * density
+        val width = ceil(maxOf(w + 2 * rows.side, captionW)).toInt()
+        val bitmap = Bitmap.createBitmap(width, rows.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cx = width / 2f
+        val shape = pinPath(cx - w / 2f, rows.top, w, h, PIN_POINTER_HALF_DP * u, PIN_POINTER_DP * u)
+        val look = pinInk(status, night)
+        val outline = PIN_OUTLINE_DP * u
+        // The accent ring, then the paper outline: the shape stroked round its edge. The outermost casts the shadow.
+        halo.setShadowLayer(rows.blur, 0f, rows.dy, rows.shadow)
+        if (accent) {
+            halo.color = if (night) Tokens.PIN_ACCENT_NIGHT else Tokens.PIN_ACCENT
+            halo.strokeWidth = 2 * (outline + PIN_ACCENT_DP * u)
+            canvas.drawPath(shape, halo)
+            halo.clearShadowLayer()
+        }
+        halo.color = if (night) Tokens.PIN_OUTLINE_NIGHT else Tokens.PIN_OUTLINE
+        halo.strokeWidth = 2 * outline
+        canvas.drawPath(shape, halo)
+        halo.clearShadowLayer()
+        fill.color = look.fill
+        canvas.drawPath(shape, fill)
+        look.border?.let {
+            stroke.color = it
+            stroke.strokeWidth = PIN_BORDER_DP * u
+            stroke.strokeJoin = Paint.Join.ROUND
+            stroke.pathEffect = if (look.dashed) DashPathEffect(floatArrayOf(3.5f * u, 2.5f * u), 0f) else null
+            canvas.drawPath(shape, stroke)
+            stroke.pathEffect = null
+            stroke.strokeJoin = Paint.Join.MITER
+        }
+        val cy = rows.top + h / 2f
+        val gx = cx - content / 2f
+        if (look.bar) drawPinBar(canvas, gx, cy, u, look.ink) else drawBolt(canvas, gx, cy, u, look.ink)
+        if (value.isNotEmpty()) {
+            pinText.color = look.ink
+            canvas.drawText(value, gx + boltW + PIN_GAP_DP * u, cy - (pinText.descent() + pinText.ascent()) / 2f, pinText)
+        }
+        if (caption.isNotEmpty()) drawLabel(canvas, caption, cx, rows.labelTop, night)
+        return bitmap
+    }
+
+    /** The lozenge (radius h/2) and its pointer as one outline, so a border or an outline runs round both without a
+     * seam. The pointer's base is 2·`half` wide; where it is wider than the lozenge's flat bottom (a circle), its
+     * corners sit on the round ends. */
+    private fun pinPath(left: Float, top: Float, w: Float, h: Float, half: Float, pointer: Float): Path {
+        val r = h / 2f
+        val cx = left + w / 2f
+        val cy = top + r
+        val xl = left + r
+        val xr = left + w - r
+        val bottom = top + h
+        val rightOval = RectF(xr - r, top, xr + r, bottom)
+        val leftOval = RectF(xl - r, top, xl + r, bottom)
+        val path = Path()
+        path.moveTo(xl, top)
+        path.lineTo(xr, top)
+        val bx = cx + half
+        if (bx <= xr) {
+            path.arcTo(rightOval, -90f, 180f)
+            path.lineTo(bx, bottom)
+        } else {
+            val dx = bx - xr
+            val dy = sqrt(max(0f, r * r - dx * dx))
+            path.arcTo(rightOval, -90f, Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f)
+        }
+        path.lineTo(cx, bottom + pointer)
+        val lx = cx - half
+        if (lx >= xl) {
+            path.lineTo(lx, bottom)
+            path.lineTo(xl, bottom)
+            path.arcTo(leftOval, 90f, 180f)
+        } else {
+            val dx = xl - lx
+            val dy = sqrt(max(0f, r * r - dx * dx))
+            val a = 180f - Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
+            path.lineTo(lx, cy + dy)
+            path.arcTo(leftOval, a, 270f - a)
+        }
+        path.close()
+        return path
+    }
+
+    /** The bolt glyph, its box's left edge at `x` and vertical centre at `cy`. */
+    private fun drawBolt(canvas: Canvas, x: Float, cy: Float, u: Float, color: Int) {
+        val top = cy - PIN_BOLT_H_DP * u / 2f
+        val path = Path()
+        for (i in BOLT.indices step 2) {
+            val px = x + BOLT[i] * u
+            val py = top + BOLT[i + 1] * u
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        fill.color = color
+        canvas.drawPath(path, fill)
+    }
+
+    /** An offline pin's glyph in the bolt's place: a short diagonal bar. */
+    private fun drawPinBar(canvas: Canvas, x: Float, cy: Float, u: Float, color: Int) {
+        val top = cy - PIN_BOLT_H_DP * u / 2f
+        stroke.color = color
+        stroke.strokeWidth = 2 * u
+        stroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(x + 1.5f * u, top + 9.5f * u, x + 6.5f * u, top + 1.5f * u, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    private fun drawPinCluster(count: Int, share12: Int, night: Boolean): Bitmap {
+        val d = density
+        val dia = PinLook.clusterDiameter(count) * d
+        val outline = PIN_OUTLINE_DP * d
+        val blur = PIN_SHADOW_BLUR * d
+        val dy = PIN_SHADOW_DY * d
+        // The same room on every side, so the bitmap's centre (the default anchor) is the disc's.
+        val side = ceil(dia + 2 * (outline + blur + dy + d)).toInt()
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = side / 2f
+        val r = dia / 2f
+        halo.setShadowLayer(blur, 0f, dy, withAlpha(Color.BLACK, PIN_SHADOW_ALPHA))
+        halo.color = if (night) Tokens.PIN_OUTLINE_NIGHT else Tokens.PIN_OUTLINE
+        halo.strokeWidth = 2 * outline
+        canvas.drawCircle(c, c, r, halo)
+        halo.clearShadowLayer()
+        fill.color = if (night) Tokens.PIN_SURFACE_NIGHT else Tokens.PIN_SURFACE
+        canvas.drawCircle(c, c, r, fill)
+        val ring = PIN_CLUSTER_RING_DP * d
+        stroke.pathEffect = null
+        stroke.strokeCap = Paint.Cap.BUTT
+        stroke.strokeWidth = ring
+        stroke.color = if (night) Tokens.PIN_TRACK_NIGHT else Tokens.PIN_TRACK
+        canvas.drawCircle(c, c, r - ring / 2f, stroke)
+        if (share12 > 0) {
+            stroke.color = if (night) Tokens.PIN_FREE_NIGHT else Tokens.PIN_FREE
+            val arc = RectF(c - r + ring / 2f, c - r + ring / 2f, c + r - ring / 2f, c + r - ring / 2f)
+            canvas.drawArc(arc, -90f, 360f * share12 / 12f, false, stroke)
+        }
+        val label = PinLook.countLabel(count)
+        pinText.textSize = PIN_CLUSTER_SP * d
+        pinText.color = if (night) Tokens.PIN_CLUSTER_INK_NIGHT else Tokens.PIN_CLUSTER_INK
+        canvas.drawText(label, c - pinText.measureText(label) / 2f, c - (pinText.descent() + pinText.ascent()) / 2f, pinText)
         return bitmap
     }
 

@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
+import android.provider.Settings
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import com.yandex.mapkit.Animation
@@ -108,7 +109,10 @@ class OneYandexMap(
     private val map: YandexMap get() = view.mapWindow.map
     private val icons = MarkerIcons(density)
     private val images: IconLoader = IconLoader((MarkerIcons.ICON_DP * density).toInt(), log, ::iconLoaded)
-    private val markers: MarkerLayer = MarkerLayer(map.mapObjects, icons, images, ::markerTapped, ::clusterTapped)
+    private val markers: MarkerLayer = MarkerLayer(map.mapObjects, icons, images, ::markerTapped, ::clusterTapped) {
+        // Developer options' "Animator duration scale" off, which is also where Remove animations lands.
+        Settings.Global.getFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
     private val badges: BadgeLayer = BadgeLayer(map.mapObjects, icons, ::badgeTapped)
     private var route: PolylineMapObject? = null
     private var routePoints: List<Point> = emptyList()
